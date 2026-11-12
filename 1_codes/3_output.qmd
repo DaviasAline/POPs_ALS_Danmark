@@ -31,6 +31,7 @@ results_POPs_ALS_survival <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.
 results_fattyacids_ALS_occurrence <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.4_results_fattyacids_ALS_occurrence.rds")
 results_fattyacids_ALS_survival <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.5_results_fattyacids_ALS_survival.rds")
 results_proteomic_ALS_occurrence <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.6.1_results_proteomic_ALS_occurrence.rds")
+results_proteomic_ALS_occurrence_new <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/als_proteomic_analyses.rds")
 results_proteomic_ALS_occurrence_SL <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.6.2_results_proteomic_ALS_occurrence_SL.rds")
 results_proteomic_ALS_occurrence_tidymodels <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.6.3_results_proteomic_ALS_occurrence_tidymodels.rds")
 results_proteomic_ALS_occurrence_y_to_als <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.6.4_results_proteomic_ALS_occurrence_y_to_als.rds") 
@@ -1790,8 +1791,10 @@ arrange_ggsurvplots(
 
 ### Continuous coding (standardized)
 
-```{r, fig.height=2}
+```{r fig.height=2}
 #| label: danish-nfl-ALS-occurence-1
+#| eval: false
+#| include: false
 results_proteomic_ALS_occurrence$NfL_results$NfL_sd_ALS_figure_sensi_1 
 ```
 
@@ -1814,8 +1817,10 @@ results_proteomic_ALS_occurrence$NfL_results$NfL_quart_ALS_table_sensi_1 |>
 
 ### Continuous (standardized)
 
-```{r, fig.height=3}
+```{r fig.height=3}
 #| label: danish-nfl-ALS-occurence-4
+#| eval: false
+#| include: false
 results_proteomic_ALS_occurrence$NfL_results$NfL_sd_ALS_figure_sensi_follow_up_base_adj
 ```
 
@@ -4351,6 +4356,98 @@ results_proteomic_ALS_occurrence_y_to_als$linear_all$machine_learning$f_glmnet_r
 
 To do after discussing with Marc
 
+
+## Paper 
+### Table 1. 
+Subject characteristics of a nested case-control study within the Danish Diet, Cancer and Health study cohort (sample size: 498).
+```{r}
+results_proteomic_ALS_occurrence_new$publication$table_1
+```
+
+### Figure 1. 
+Association between pre-diagnostic protein levels and amyotrophic lateral sclerosis (ALS) risk overall and across time-to-diagnosis windows in a nested case-control study within the Danish Diet, Cancer and Health study cohort (conditional logistic regressions). P-values depending on ORs (dots) are shown for one standard deviation increase of NPX protein level or a one standard deviation increase in log10 fold-change of EV biomarkers. Horizontal dotted line indicates the 0.05 threshold for significance. All models are matched for sex and birth year and adjusted for smoking and body mass index. 
+```{r, fig.height=8}
+results_proteomic_ALS_occurrence_new$publication$figure_1$standard
+```
+
+### Figure 2. 
+Predictive performance and feature selection of machine learning algorithms for pre-diagnostic ALS risk prediction. (a) Comparison of mean area under the receiver operating characteristic curve (AUC) across five machine learning algorithms evaluated via 10-fold cross-validation. (b) ROC curve for the best-performing model (Penalized Logistic Regression, mean AUC = 0.607). (c) Top 50 features selected by the penalized logistic regression model out of 88 total selected proteins, ranked by coefficient magnitude. Red bars indicate proteins associated with an increased risk of ALS, whereas blue bars represent proteins associated with a decreased risk.
+```{r, fig.height=12}
+results_proteomic_ALS_occurrence_new$publication$figure_2
+```
+
+### Figure 3. 
+Difference in the ALS risk score (based on machine learning) between each case and the mean of its matched controls according to time to ALS diagnosis (Locally Estimated Scatterplot smoother with 95% confidence interval).
+```{r}
+results_proteomic_ALS_occurrence_new$publication$figure_3_opt2
+```
+
+### Supplementary Table S1. 
+Associations between pre-diagnostic plasma protein or extracellular vesicle (EV) biomarker levels and amyotrophic lateral sclerosis (ALS) risk overall and across time-to-diagnosis windows in a nested case-control study within the Danish Diet, Cancer and Health study cohort (conditional logistic regressions, filtered to associations with a p-value≤0.05). 
+```{r}
+#| column: screen-inset-right
+results_proteomic_ALS_occurrence_new$publication$table_S1$standard
+```
+
+### Supplementary Table S2. 
+Associations between pre-diagnostic plasma protein or extracellular vesicle (EV) biomarker levels and amyotrophic lateral sclerosis (ALS) risk overall and across fixed 5-year time-to-diagnosis windows in a nested case-control study within the Danish Diet, Cancer and Health study cohort (filtered to associations with a p-value≤0.05). 
+```{r}
+#| column: screen-inset-right
+results_proteomic_ALS_occurrence_new$publication$table_S2
+```
+
+### Supplementary Table S3. 
+Associations between pre-diagnostic plasma protein or extracellular vesicle (EV) biomarker levels and amyotrophic lateral sclerosis (ALS) risk overall and sex-stratified in a nested case-control study within the Danish Diet, Cancer and Health study cohort (filtered to associations with a p-value≤0.05). 
+```{r}
+#| column: screen-inset-right
+results_proteomic_ALS_occurrence_new$publication$table_S3$standard
+```
+
+### Supplementary Table S4. 
+Associations between pre-diagnostic plasma protein or extracellular vesicle (EV) biomarker levels and amyotrophic lateral sclerosis (ALS) risk overall and after removing extremes values in a nested case-control study within the Danish Diet, Cancer and Health study cohort. 
+```{r}
+#| column: screen-inset-right
+results_proteomic_ALS_occurrence_new$publication$table_S4
+```
+
+### Supplementary Table S5. 
+Association between the machine-learning ALS risk score and ALS risk overall and by time to diagnosis in a nested case-control study within the Danish Diet, Cancer and Health study cohort.
+```{r}
+#| column: screen-inset-right
+results_proteomic_ALS_occurrence_new$publication$table_S5
+```
+
+### Supplementary Figure S1. 
+Association between pre-diagnostic protein levels and ALS risk overall and across fixed 5-year time-to-diagnosis windows in a nested case-control study within the Danish Diet, Cancer and Health study cohort. Logistic regressions showing p-values according to ORs (dots) for one standard deviation increase of NPX protein level or with a one standard deviation increase in log10 fold-change of EV biomarkers. Horizontal dotted line indicates the 0.05 threshold for significance. All models are adjusted for birth year, sex, body mass index, and smoking status. 
+```{r, fig.height=8}
+results_proteomic_ALS_occurrence_new$publication$figure_S1
+```
+
+### Supplementary Figure S2. 
+Association between pre-diagnostic protein levels and amyotrophic lateral sclerosis (ALS) risk overall and sex-stratified in a nested case-control study within the Danish Diet, Cancer and Health study cohort. Odds ratios are shown (circles) for a one standard deviation increase in NPX value of protein levels, or with a one standard deviation increase in log10 fold-change of EV biomarkers. Horizontal lines indicate the 95% confidence intervals. These sex-stratified models are adjusted for birth year, smoking and body mass index. 
+```{r, fig.height=8}
+results_proteomic_ALS_occurrence_new$publication$figure_S2$standard
+```
+
+### Supplementary Figure S3. 
+Time-varying associations between pre-diagnostic plasma biomarkers and ALS risk. Odds ratios (OR, log scale) for a one standard deviation increase in biomarker level as a function of time to ALS diagnosis, estimated by conditional logistic regression (matched on sex and birth year, adjusted for body mass index and smoking status) including an interaction between the biomarker and a natural cubic spline of time to diagnosis (2 degrees of freedom). Only biomarkers with a likelihood-ratio p-value < 0.05 for the time-varying effect are shown. Solid lines are estimated ORs and grey bands are 95% confidence intervals. 
+```{r}
+results_proteomic_ALS_occurrence_new$publication$figure_S3
+```
+
+### Supplementary Figure S4. 
+Functional relationships among pre-diagnostic plasma proteins associated with ALS risk. (a) Protein–protein interaction network (STRING v12.5) of the 23 proteins associated with ALS risk in the main analysis (p-value < 0.05). Nodes are colored by direction of association and shaped by protein panel. Edges are STRING functional associations (minimum confidence score 0.4), with width proportional to the confidence score; proteins without interaction are shown unconnected. (b) Gene set enrichment analysis (GSEA) of Gene Ontology biological processes, performed on the 276 measured proteins ranked by their Wald statistic (log OR divided by its standard error) from the main conditional logistic regressions. A positive normalized enrichment score (NES) indicates that proteins of a process tend to be associated with higher ALS risk, and a negative NES with lower risk. The 12 most significant non-redundant terms (p-value < 0.05) are shown; dot size indicates the number of measured proteins in the process and color the Benjamini–Hochberg adjusted p-value. 
+```{r, fig.width=10}
+results_proteomic_ALS_occurrence_new$publication$figure_S4_opt2
+```
+
+### Supplementary Figure S5. 
+Predictive performance and top features from penalized logistic regression incorporating protein-by-follow-up interaction terms. (a) ROC curve evaluated via 10-fold cross-validation for the penalized logistic regression model including main protein effects and explicit interaction terms with follow-up time (mean AUC = 0.592). (b) Top 50 features selected by the model, including main protein effects and interaction terms (e.g., Protein × follow-up), ranked by coefficient magnitude. Red bars indicate features associated with an increased risk of ALS, whereas blue bars represent features associated with a decreased risk.
+```{r, fig.height=6}
+results_proteomic_ALS_occurrence_new$publication$figure_S5
+```
+
+
 # Proteomic and ALS survival
 
 ## Effects of subject characteristics on ALS survival
@@ -5106,13 +5203,6 @@ results_POPs_proteomic$sensi_als$POPs_sd_proteomic_figure_sensi_als
 results_POPs_proteomic$sensi_als$POPs_sd_proteomic_table_sensi_als
 ```
 
-### Sensitivity analysis - NfL outlier?
-
-```{r}
-#| label: danish-POPs-proteomic-9
-results_POPs_proteomic$sensi_outlier_NfL$POPs_sd_NfL_table_sensi_outlier_NfL
-```
-
 ## Main analysis copollutant
 
 ```{r}
@@ -5130,3 +5220,6 @@ results_POPs_proteomic$copol$POPs_sd_proteomic_figure_copol
 #| label: danish-POPs-proteomic-12
 results_POPs_proteomic$copol$POPs_sd_proteomic_figure_forest_copol
 ```
+
+
+## Selective mediation analyses

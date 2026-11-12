@@ -4,10 +4,8 @@
 # Can we predict years to ALS with the proteins levels?
 source("~/Documents/POP_ALS_2025_02_03/1_codes/1_data_loading.R")
 
-proteomic <- c(proteomic, EVs)
-proteomic_sd <- c(proteomic_sd, EVs_sd)
-proteomic_quart <- c(proteomic_quart, EVs_quart)
-proteomic_quart_med <- c(proteomic_quart_med, EVs_quart_med)
+proteomic <- c(proteomic, EVs_log10)
+proteomic_sd <- c(proteomic_sd, EVs_log10_sd)
 
 # PARTIE 1 : ASSOCIATIONS ----
 # 1. Cox analyses (among cases) ----
@@ -52,146 +50,6 @@ model2_cox_sd <- map_dfr(proteomic_sd, function(expl) {
     filter(str_starts(term, explanatory))                                       # remove the covariates results 
 })
 
-### Cox model (quart) ----
-#### Base ----
-model1_cox_quart <- map_dfr(proteomic_quart, function(expl) {
-  
-  formula_danish <- as.formula(paste("surv_obj ~", expl, "+ sex + baseline_age"))  # set the formulas   
-  
-  model_summary <- coxph(formula_danish, data = bdd_danish_cases) |> summary()  # run cox model
-  
-  coefs <- model_summary$coefficients
-  tibble(                                                                       # creation of a table of results
-    model = "base", 
-    analysis = "main", 
-    term = rownames(coefs),
-    explanatory = expl, 
-    coef = coefs[, "coef"],
-    se = coefs[, "se(coef)"], 
-    p_value = coefs[, "Pr(>|z|)"]) |>
-    filter(str_starts(term, explanatory))                                       # remove the covariates results
-})
-
-#### Adjusted ----
-model2_cox_quart <- map_dfr(proteomic_quart, function(expl) {
-  
-  formula_danish <- as.formula(paste("surv_obj ~", expl, "+ sex + baseline_age + smoking_2cat_i + bmi"))  # set the formulas    
-  
-  model_summary <- coxph(formula_danish, data = bdd_danish_cases) |> summary()  # run cox model
-  coefs <- model_summary$coefficients
-  tibble(                                                                       # creation of a table of results
-    model = "adjusted", 
-    analysis = "main", 
-    term = rownames(coefs),
-    explanatory = expl, 
-    coef = coefs[, "coef"],
-    se = coefs[, "se(coef)"], 
-    p_value = coefs[, "Pr(>|z|)"]) |>
-    filter(str_starts(term, explanatory))                                       # remove the covariates results
-})
-
-#### Heterogeneity tests ----
-##### base 
-
-heterogeneity_base <- map_dfr(
-  proteomic_quart,
-  function(var) {
-    
-    surv_obj <- Surv(time = bdd_danish_cases$follow_up,                       # set the outcomes
-                     event = bdd_danish_cases$als)
-    
-    formula_raw <- as.formula("surv_obj ~ sex + baseline_age")
-    test_1 <- coxph(formula_raw, data = bdd_danish_cases) 
-    
-    formula <- as.formula(paste("surv_obj ~", var, "+ sex + baseline_age"))  
-    test_2 <- coxph(formula, data = bdd_danish_cases)  
-    
-    p_lr <- anova(test_1, test_2, test = "LR")$`Pr(>|Chi|)`[2]
-    
-    tibble(
-      explanatory = var,
-      model = "base",
-      analysis = "main",
-      p_value_heterogeneity = p_lr)
-  })
-
-##### adjusted 
-heterogeneity_adjusted <- map_dfr(
-  proteomic_quart,
-  function(var) {
-    
-    surv_obj <- Surv(time = bdd_danish_cases$follow_up,                       # set the outcomes
-                     event = bdd_danish_cases$als)
-    
-    formula_raw <- as.formula("surv_obj ~ sex + baseline_age + smoking_2cat_i + bmi")
-    test_1 <- coxph(formula_raw, data = bdd_danish_cases) 
-    
-    formula <- as.formula(paste("surv_obj ~", var, "+ sex + baseline_age + smoking_2cat_i + bmi"))  
-    test_2 <- coxph(formula, data = bdd_danish_cases)  
-    
-    p_lr <- anova(test_1, test_2, test = "LR")$`Pr(>|Chi|)`[2]
-    
-    tibble(
-      explanatory = var,
-      model = "adjusted",
-      analysis = "main",
-      p_value_heterogeneity = p_lr)
-  })
-
-
-heterogeneity_tests <- 
-  bind_rows(heterogeneity_base, 
-            heterogeneity_adjusted) |>
-  mutate(explanatory = gsub("_quart", "", explanatory))
-
-#### Trend tests ----
-##### base 
-trend_base <- data.frame(explanatory = character(),
-                         model = factor(), 
-                         p_value_trend = numeric(), 
-                         stringsAsFactors = FALSE)
-
-for (expl in proteomic_quart_med) {
-  
-  formula <- as.formula(paste("surv_obj ~", expl, "+ sex + baseline_age"))  
-  model <- coxph(formula, data = bdd_danish_cases) |> summary()
-  p_value_trend <- model$coefficients[expl, "Pr(>|z|)"]
-  
-  trend_base <- rbind(trend_base, 
-                      data.frame(explanatory = expl,
-                                 model = "base",
-                                 analysis = "main", 
-                                 p_value_trend = p_value_trend))
-}
-rm(expl, model, formula, p_value_trend)
-
-##### adjusted 
-trend_adjusted <- data.frame(explanatory = character(),
-                             model = factor(), 
-                             p_value_trend = numeric(), 
-                             stringsAsFactors = FALSE)
-
-for (expl in proteomic_quart_med) {
-  
-  formula <- as.formula(paste("surv_obj ~", expl, "+ sex + baseline_age + smoking_2cat_i + bmi"))  
-  model <- coxph(formula, data = bdd_danish_cases) |> summary()
-  p_value_trend <- model$coefficients[expl, "Pr(>|z|)"]
-  
-  trend_adjusted <- rbind(trend_adjusted, 
-                          data.frame(explanatory = expl,
-                                     model = "adjusted",
-                                     analysis = "main", 
-                                     p_value_trend = p_value_trend))
-}
-rm(expl, model, formula, p_value_trend)
-
-trend_tests <- 
-  bind_rows(trend_base, trend_adjusted) |>
-  mutate(explanatory = gsub("_quart_med", "", explanatory))
-
-rm(heterogeneity_base, heterogeneity_adjusted,
-   trend_base, trend_adjusted)
-
 
 ### Cox model (GAMs) ----
 # direct dans 3 output 
@@ -200,19 +58,14 @@ rm(heterogeneity_base, heterogeneity_adjusted,
 ### Assemblage ----
 main_results <-        
   bind_rows(
-    model1_cox_sd, model2_cox_sd,
-    model1_cox_quart, model2_cox_quart) |>
+    model1_cox_sd, model2_cox_sd) |>
   mutate(
     HR = exp(coef),
     lower_CI = exp(coef - 1.96 * se),
     upper_CI = exp(coef + 1.96 * se), 
     term = case_when(
-      str_detect(term, "_sd") ~ "Continuous", 
-      str_detect(term, "Q2") ~ "Quartile 2",
-      str_detect(term, "Q3") ~ "Quartile 3",
-      str_detect(term, "Q4") ~ "Quartile 4"), 
+      str_detect(term, "_sd") ~ "Continuous"), 
     explanatory = gsub("_sd", "", explanatory), 
-    explanatory = gsub("_quart", "", explanatory), 
     HR_raw = HR, 
     HR = number(HR, accuracy = 0.01, decimal.mark = "."),
     lower_CI = number(lower_CI, accuracy = 0.01, decimal.mark = "."),
@@ -224,18 +77,8 @@ main_results <-
     p_value = ifelse(p_value == "1.00", ">0.99", p_value)) |>
   select(model, explanatory, analysis, term,  HR, HR_raw, `95% CI`, p_value, p_value_raw, p_value_shape, lower_CI, upper_CI)
 
-main_results <- main_results |>
-  left_join(heterogeneity_tests, by = c("explanatory", "analysis", "model")) |>
-  mutate(p_value_heterogeneity = ifelse(term == "Continuous", NA, p_value_heterogeneity),
-         p_value_heterogeneity = ifelse(p_value_heterogeneity < 0.01, "<0.01", number(p_value_heterogeneity, accuracy = 0.01, decimal.mark = ".")),
-         p_value_heterogeneity = ifelse(p_value_heterogeneity == "1.00", ">0.99", p_value_heterogeneity))
-
 main_results <- main_results |> 
-  left_join(trend_tests, by = c("explanatory", "analysis", "model")) |>
-  mutate(p_value_trend = ifelse(term == "Continuous", NA, p_value_trend),
-         p_value_trend = ifelse(p_value_trend < 0.01, "<0.01", number(p_value_trend, accuracy = 0.01, decimal.mark = ".")),
-         p_value_trend = ifelse(p_value_trend == "1.00", ">0.99", p_value_trend), 
-         protein_group = case_when(str_detect(explanatory, 'proteomic_immun_res') ~ "Immune response", 
+  mutate(protein_group = case_when(str_detect(explanatory, 'proteomic_immun_res') ~ "Immune response", 
                                    str_detect(explanatory, 'proteomic_metabolism') ~ "Metabolism", 
                                    str_detect(explanatory, 'proteomic_neuro_explo') ~ "Neuro-exploratory", 
                                    str_detect(explanatory, "ev_") ~ "Extracellular Vesicle"),  
@@ -246,8 +89,6 @@ results_proteomic_ALS_occurrence_y_to_als$cox_cases <-
   list(main_results = main_results)
 
 rm(model1_cox_sd, model2_cox_sd, 
-   model1_cox_quart, model2_cox_quart, 
-   heterogeneity_tests, trend_tests, 
    main_results, 
    bdd_danish_cases, surv_obj)
 
@@ -292,73 +133,6 @@ results_proteomic_ALS_occurrence_y_to_als$cox_cases$proteomic_sd_ALS_table_cox <
   fontsize(size = 10, part = "all") |>
   padding(padding.top = 0, padding.bottom = 0, part = "all")
 
-
-#### Table proteomic (quart) - als survival (main) ----
-extra_rows <- 
-  results_proteomic_ALS_occurrence_y_to_als$cox_cases$main_results |>
-  filter(model %in% c("base", "adjusted") & term != "Continuous" & analysis == "main") |>            # select quartile results
-  group_by(explanatory) |>                                                      # select explanatory vars with at least one quartile significant 
-  filter(any(p_value_raw < 0.05, na.rm = TRUE)) |>  
-  ungroup() |>
-  distinct(protein_group, explanatory) |> 
-  mutate(
-    quartiles = "Quartile 1",
-    "HR_base" = '-', "95% CI_base" = '-', "p_value_base" = '', "p_value_heterogeneity_base" = '', "p_value_trend_base" = '',
-    "HR_adjusted" = '-', "95% CI_adjusted" = '-', "p_value_adjusted" = '', "p_value_heterogeneity_adjusted" = '', "p_value_trend_adjusted" = '')
-
-results_proteomic_ALS_occurrence_y_to_als$cox_cases$proteomic_quart_ALS_table_cox <- 
-  results_proteomic_ALS_occurrence_y_to_als$cox_cases$main_results |>
-  filter(model %in% c("base", "adjusted") & term != "Continuous" & analysis == "main") |>            # select quartile results
-  group_by(explanatory) |>                                                      # select explanatory vars with at least one quartile significant 
-  filter(any(p_value_raw < 0.05, na.rm = TRUE)) |>  
-  ungroup() |>
-  select(model, protein_group, explanatory, term, HR, "95% CI", "p_value", "p_value_heterogeneity", "p_value_trend") |>
-  pivot_wider(names_from = "model", values_from = c("HR", "95% CI", "p_value", "p_value_heterogeneity", "p_value_trend")) |>
-  select(protein_group, explanatory, quartiles = term, contains("base"), contains("adjusted")) 
-
-results_proteomic_ALS_occurrence_y_to_als$cox_cases$proteomic_quart_ALS_table_cox <- 
-  results_proteomic_ALS_occurrence_y_to_als$cox_cases$proteomic_quart_ALS_table_cox |>
-  mutate_if(is.numeric, as.character) |>
-  bind_rows(extra_rows) |>
-  group_by(explanatory) |>
-  mutate(p_value_heterogeneity_base = ifelse(quartiles == 'Quartile 1', p_value_heterogeneity_base[quartiles == 'Quartile 2'], ''), 
-         p_value_trend_base = ifelse(quartiles == 'Quartile 1', p_value_trend_base[quartiles == 'Quartile 2'], ''),
-         p_value_heterogeneity_adjusted = ifelse(quartiles == 'Quartile 1', p_value_heterogeneity_adjusted[quartiles == 'Quartile 2'], ''), 
-         p_value_trend_adjusted = ifelse(quartiles == 'Quartile 1', p_value_trend_adjusted[quartiles == 'Quartile 2'], '')) |>
-  ungroup() |>
-  rename("HR" = "HR_base", "95% CI" = "95% CI_base", "p-value" = "p_value_base", "Heterogeneity test" = "p_value_heterogeneity_base",  "Trend test" = "p_value_trend_base",
-         "HR " = "HR_adjusted", "95% CI " = "95% CI_adjusted", "p-value " = "p_value_adjusted", "Heterogeneity test " = "p_value_heterogeneity_adjusted",  "Trend test " = "p_value_trend_adjusted") |>
-  arrange(protein_group, explanatory, quartiles) |>
-  flextable() |>
-  add_footer_lines(
-    "1All models are adjusted for age at baseline and sex. Adjusted models further account for smoking and body mass index. 
-    2Estimated risk of ALS associated with a one standard deviation increase in pre-disease plasma concentration of proteins.
-    3CI: Confidence interval.") |>
-  add_header(
-    "explanatory" = "Pre-disease plasma proteins", 
-    "protein_group" = "Protein group", 
-    "quartiles" = "Quartiles",
-    "HR" = "Base models", "95% CI" = "Base models", "p-value" = "Base models", 
-    "Heterogeneity test" = "Base models",  "Trend test" = "Base models",
-    "HR " = "Adjusted models", "95% CI " = "Adjusted models", "p-value " = "Adjusted models", 
-    "Heterogeneity test " = "Adjusted models",  "Trend test " = "Adjusted models") |>
-  theme_vanilla() |>
-  merge_h(part = "header") |>
-  align(align = "center", part = "all") |>
-  merge_v(j = "protein_group") |>
-  bold(j = "protein_group", part = "body") |>
-  align(j = "protein_group", align = "left", part = "all") |> 
-  merge_at(j = "protein_group", part = "header") |>
-  merge_v(j = "explanatory") |>
-  bold(j = "explanatory", part = "body") |>
-  align(j = "explanatory", align = "left", part = "all") |> 
-  merge_at(j = "explanatory", part = "header") |>
-  merge_at(j = "quartiles", part = "header") |>
-  flextable::font(fontname = "Calibri", part = "all") |> 
-  fontsize(size = 10, part = "all") |>
-  padding(padding.top = 0, padding.bottom = 0, part = "all")
-
-rm(extra_rows)
 
 
 #### Figure proteomic - als survival - base sd (main) ----
@@ -478,156 +252,17 @@ model2_cox_sd <- map_dfr(proteomic_sd, function(expl) {
     filter(str_starts(term, explanatory))                                       
 })
 
-### Cox model (quart) ----
-#### Base ----
-model1_cox_quart <- map_dfr(proteomic_quart, function(expl) {
-  
-  formula_danish <- as.formula(paste("surv_obj ~", expl, "+ strata(match)"))   
-  model_summary <- coxph(formula_danish, data = bdd_danish) |> summary()  
-  
-  coefs <- model_summary$coefficients
-  tibble(                                                                       
-    model = "base", 
-    analysis = "main", 
-    term = rownames(coefs),
-    explanatory = expl, 
-    coef = coefs[, "coef"],
-    se = coefs[, "se(coef)"], 
-    p_value = coefs[, "Pr(>|z|)"]) |>
-    filter(str_starts(term, explanatory))                                       
-})
-
-#### Adjusted ----
-model2_cox_quart <- map_dfr(proteomic_quart, function(expl) {
-  formula_danish <- as.formula(paste("surv_obj ~", expl, "+ smoking_2cat_i + bmi + strata(match)"))    
-  model_summary <- coxph(formula_danish, data = bdd_danish) |> summary()  
-  coefs <- model_summary$coefficients
-  tibble(                                                                       
-    model = "adjusted", 
-    analysis = "main", 
-    term = rownames(coefs),
-    explanatory = expl, 
-    coef = coefs[, "coef"],
-    se = coefs[, "se(coef)"], 
-    p_value = coefs[, "Pr(>|z|)"]) |>
-    filter(str_starts(term, explanatory))                                       
-})
-
-#### Heterogeneity tests ----
-##### base 
-heterogeneity_base <- map_dfr(
-  proteomic_quart,
-  function(var) {
-    
-    surv_obj <- Surv(time = bdd_danish$follow_up_no_na_y, event = bdd_danish$als)
-    
-    formula_raw <- as.formula("surv_obj ~ strata(match)")
-    test_1 <- coxph(formula_raw, data = bdd_danish) 
-    
-    formula <- as.formula(paste("surv_obj ~", var, "+ strata(match)"))  
-    test_2 <- coxph(formula, data = bdd_danish)  
-    
-    p_lr <- anova(test_1, test_2, test = "LR")$`Pr(>|Chi|)`[2]
-    
-    tibble(
-      explanatory = var,
-      model = "base",
-      analysis = "main",
-      p_value_heterogeneity = p_lr)
-  })
-
-##### adjusted 
-heterogeneity_adjusted <- map_dfr(
-  proteomic_quart,
-  function(var) {
-    
-    surv_obj <- Surv(time = bdd_danish$follow_up_no_na_y, event = bdd_danish$als)
-    
-    formula_raw <- as.formula("surv_obj ~ smoking_2cat_i + bmi + strata(match)")
-    test_1 <- coxph(formula_raw, data = bdd_danish) 
-    
-    formula <- as.formula(paste("surv_obj ~", var, "+ smoking_2cat_i + bmi + strata(match)"))  
-    test_2 <- coxph(formula, data = bdd_danish)  
-    
-    p_lr <- anova(test_1, test_2, test = "LR")$`Pr(>|Chi|)`[2]
-    
-    tibble(
-      explanatory = var,
-      model = "adjusted",
-      analysis = "main",
-      p_value_heterogeneity = p_lr)
-  })
-
-heterogeneity_tests <- 
-  bind_rows(heterogeneity_base, 
-            heterogeneity_adjusted) |>
-  mutate(explanatory = gsub("_quart", "", explanatory))
-
-#### Trend tests ----
-##### base 
-trend_base <- data.frame(explanatory = character(),
-                         model = factor(), 
-                         p_value_trend = numeric(), 
-                         stringsAsFactors = FALSE)
-
-for (expl in proteomic_quart_med) {
-  
-  formula <- as.formula(paste("surv_obj ~", expl, "+ strata(match)"))  
-  model <- coxph(formula, data = bdd_danish) |> summary()
-  p_value_trend <- model$coefficients[expl, "Pr(>|z|)"]
-  
-  trend_base <- rbind(trend_base, 
-                      data.frame(explanatory = expl,
-                                 model = "base",
-                                 analysis = "main", 
-                                 p_value_trend = p_value_trend))
-}
-rm(expl, model, formula, p_value_trend)
-
-##### adjusted 
-trend_adjusted <- data.frame(explanatory = character(),
-                             model = factor(), 
-                             p_value_trend = numeric(), 
-                             stringsAsFactors = FALSE)
-
-for (expl in proteomic_quart_med) {
-  
-  formula <- as.formula(paste("surv_obj ~", expl, "+ smoking_2cat_i + bmi + strata(match)"))  
-  model <- coxph(formula, data = bdd_danish) |> summary()
-  p_value_trend <- model$coefficients[expl, "Pr(>|z|)"]
-  
-  trend_adjusted <- rbind(trend_adjusted, 
-                          data.frame(explanatory = expl,
-                                     model = "adjusted",
-                                     analysis = "main", 
-                                     p_value_trend = p_value_trend))
-}
-rm(expl, model, formula, p_value_trend)
-
-trend_tests <- 
-  bind_rows(trend_base, trend_adjusted) |>
-  mutate(explanatory = gsub("_quart_med", "", explanatory))
-
-rm(heterogeneity_base, heterogeneity_adjusted,
-   trend_base, trend_adjusted)
-
-
 ### Assemblage ----
 main_results <-         
   bind_rows(
-    model1_cox_sd, model2_cox_sd,
-    model1_cox_quart, model2_cox_quart) |>
+    model1_cox_sd, model2_cox_sd) |>
   mutate(
     HR = exp(coef),
     lower_CI = exp(coef - 1.96 * se),
     upper_CI = exp(coef + 1.96 * se), 
     term = case_when(
-      str_detect(term, "_sd") ~ "Continuous", 
-      str_detect(term, "Q2") ~ "Quartile 2",
-      str_detect(term, "Q3") ~ "Quartile 3",
-      str_detect(term, "Q4") ~ "Quartile 4"), 
+      str_detect(term, "_sd") ~ "Continuous"), 
     explanatory = gsub("_sd", "", explanatory), 
-    explanatory = gsub("_quart", "", explanatory), 
     HR_raw = HR, 
     HR = number(HR, accuracy = 0.01, decimal.mark = "."),
     lower_CI = number(lower_CI, accuracy = 0.01, decimal.mark = "."),
@@ -638,18 +273,6 @@ main_results <-
     p_value = ifelse(p_value < 0.01, "<0.01", number(p_value, accuracy = 0.01, decimal.mark = ".")), 
     p_value = ifelse(p_value == "1.00", ">0.99", p_value)) |>
   select(model, explanatory, analysis, term,  HR, HR_raw, `95% CI`, p_value, p_value_raw, p_value_shape, lower_CI, upper_CI)
-
-main_results <- main_results |>
-  left_join(heterogeneity_tests, by = c("explanatory", "analysis", "model")) |>
-  mutate(p_value_heterogeneity = ifelse(term == "Continuous", NA, p_value_heterogeneity),
-         p_value_heterogeneity = ifelse(p_value_heterogeneity < 0.01, "<0.01", number(p_value_heterogeneity, accuracy = 0.01, decimal.mark = ".")),
-         p_value_heterogeneity = ifelse(p_value_heterogeneity == "1.00", ">0.99", p_value_heterogeneity))
-
-main_results <- main_results |> 
-  left_join(trend_tests, by = c("explanatory", "analysis", "model")) |>
-  mutate(p_value_trend = ifelse(term == "Continuous", NA, p_value_trend),
-         p_value_trend = ifelse(p_value_trend < 0.01, "<0.01", number(p_value_trend, accuracy = 0.01, decimal.mark = ".")),
-         p_value_trend = ifelse(p_value_trend == "1.00", ">0.99", p_value_trend))
 
 main_results <- main_results |>
   mutate(protein_group = case_when(str_detect(explanatory, 'proteomic_immun_res') ~ "Immune response", 
@@ -663,8 +286,6 @@ results_proteomic_ALS_occurrence_y_to_als$cox_all <-
   list(main_results = main_results)
 
 rm(model1_cox_sd, model2_cox_sd, 
-   model1_cox_quart, model2_cox_quart, 
-   heterogeneity_tests, trend_tests, 
    main_results,  surv_obj)
 
 
@@ -708,73 +329,6 @@ results_proteomic_ALS_occurrence_y_to_als$cox_all$proteomic_sd_ALS_table_cox <-
   fontsize(size = 10, part = "all") |>
   padding(padding.top = 0, padding.bottom = 0, part = "all")
 
-
-#### Table proteomic (quart) - als survival (main) ----
-extra_rows <- 
-  results_proteomic_ALS_occurrence_y_to_als$cox_all$main_results |>
-  filter(model %in% c("base", "adjusted") & term != "Continuous" & analysis == "main") |>            # select quartile results
-  group_by(explanatory) |>                                                                      # select explanatory vars with at least one quartile significant 
-  filter(any(p_value_raw < 0.05, na.rm = TRUE)) |>  
-  ungroup() |>
-  distinct(protein_group, explanatory) |> 
-  mutate(
-    quartiles = "Quartile 1",
-    "HR_base" = '-', "95% CI_base" = '-', "p_value_base" = '', "p_value_heterogeneity_base" = '', "p_value_trend_base" = '',
-    "HR_adjusted" = '-', "95% CI_adjusted" = '-', "p_value_adjusted" = '', "p_value_heterogeneity_adjusted" = '', "p_value_trend_adjusted" = '')
-
-results_proteomic_ALS_occurrence_y_to_als$cox_all$proteomic_quart_ALS_table_cox <- 
-  results_proteomic_ALS_occurrence_y_to_als$cox_all$main_results |>
-  filter(model %in% c("base", "adjusted") & term != "Continuous" & analysis == "main") |>            # select quartile results
-  group_by(explanatory) |>                                                                      # select explanatory vars with at least one quartile significant 
-  filter(any(p_value_raw < 0.05, na.rm = TRUE)) |>  
-  ungroup() |>
-  select(model, protein_group, explanatory, term, HR, "95% CI", "p_value", "p_value_heterogeneity", "p_value_trend") |>
-  pivot_wider(names_from = "model", values_from = c("HR", "95% CI", "p_value", "p_value_heterogeneity", "p_value_trend")) |>
-  select(protein_group, explanatory, quartiles = term, contains("base"), contains("adjusted")) 
-
-results_proteomic_ALS_occurrence_y_to_als$cox_all$proteomic_quart_ALS_table_cox <- 
-  results_proteomic_ALS_occurrence_y_to_als$cox_all$proteomic_quart_ALS_table_cox |>
-  mutate_if(is.numeric, as.character) |>
-  bind_rows(extra_rows) |>
-  group_by(explanatory) |>
-  mutate(p_value_heterogeneity_base = ifelse(quartiles == 'Quartile 1', p_value_heterogeneity_base[quartiles == 'Quartile 2'], ''), 
-         p_value_trend_base = ifelse(quartiles == 'Quartile 1', p_value_trend_base[quartiles == 'Quartile 2'], ''),
-         p_value_heterogeneity_adjusted = ifelse(quartiles == 'Quartile 1', p_value_heterogeneity_adjusted[quartiles == 'Quartile 2'], ''), 
-         p_value_trend_adjusted = ifelse(quartiles == 'Quartile 1', p_value_trend_adjusted[quartiles == 'Quartile 2'], '')) |>
-  ungroup() |>
-  rename("HR" = "HR_base", "95% CI" = "95% CI_base", "p-value" = "p_value_base", "Heterogeneity test" = "p_value_heterogeneity_base",  "Trend test" = "p_value_trend_base",
-         "HR " = "HR_adjusted", "95% CI " = "95% CI_adjusted", "p-value " = "p_value_adjusted", "Heterogeneity test " = "p_value_heterogeneity_adjusted",  "Trend test " = "p_value_trend_adjusted") |>
-  arrange(protein_group, explanatory, quartiles) |>
-  flextable() |>
-  add_footer_lines(
-    "1All models are stratified by matched pairs (matching on age at baseline and sex). Adjusted models further account for smoking and body mass index. 
-     2Estimated risk of ALS associated with pre-disease plasma concentration of proteins.
-     3CI: Confidence interval.") |>
-  add_header(
-    "explanatory" = "Pre-disease plasma proteins", 
-    "protein_group" = "Protein group", 
-    "quartiles" = "Quartiles",
-    "HR" = "Base models", "95% CI" = "Base models", "p-value" = "Base models", 
-    "Heterogeneity test" = "Base models",  "Trend test" = "Base models",
-    "HR " = "Adjusted models", "95% CI " = "Adjusted models", "p-value " = "Adjusted models", 
-    "Heterogeneity test " = "Adjusted models",  "Trend test " = "Adjusted models") |>
-  theme_vanilla() |>
-  merge_h(part = "header") |>
-  align(align = "center", part = "all") |>
-  merge_v(j = "protein_group") |>
-  bold(j = "protein_group", part = "body") |>
-  align(j = "protein_group", align = "left", part = "all") |> 
-  merge_at(j = "protein_group", part = "header") |>
-  merge_v(j = "explanatory") |>
-  bold(j = "explanatory", part = "body") |>
-  align(j = "explanatory", align = "left", part = "all") |> 
-  merge_at(j = "explanatory", part = "header") |>
-  merge_at(j = "quartiles", part = "header") |>
-  flextable::font(fontname = "Calibri", part = "all") |> 
-  fontsize(size = 10, part = "all") |>
-  padding(padding.top = 0, padding.bottom = 0, part = "all")
-
-rm(extra_rows)
 
 
 #### Figure proteomic - als survival - base sd (main) ----
@@ -900,97 +454,6 @@ model1_sd_y_10ans <- model1_sd_y_10ans |>
 rm(model, formula, model_summary, var)
 
 
-#### model 1 quartiles ----
-model1_quart_y_10ans <- data.frame(explanatory = character(),
-                                   term = integer(),
-                                   OR = numeric(),
-                                   lower_CI = numeric(),
-                                   upper_CI = numeric(),
-                                   p_value = numeric(),
-                                   stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  formula <- as.formula(paste("y_10ans ~", var, "+ strata(match)"))
-  
-  model <- clogit(formula, data = bdd_danish)
-  
-  model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
-  
-  OR <- exp(model_summary$estimate)
-  lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
-  upper_CI <- exp(model_summary$estimate + 1.96 * model_summary$std.error)
-  p_value <- model_summary$p.value
-  term <- model_summary$term
-  
-  model1_quart_y_10ans <- rbind(model1_quart_y_10ans, data.frame(explanatory = var,
-                                                                 term = term, 
-                                                                 OR = OR,
-                                                                 lower_CI = lower_CI,
-                                                                 upper_CI = upper_CI,
-                                                                 p_value = p_value))
-}
-
-model1_quart_y_10ans <- model1_quart_y_10ans |> 
-  mutate(
-    term = case_when(
-      grepl("_quartQ2", term) ~ "Quartile 2",
-      grepl("_quartQ3", term) ~ "Quartile 3",
-      grepl("_quartQ4", term) ~ "Quartile 4",
-      TRUE ~ NA_character_),
-    model = "base", 
-    analysis = "main_y_10ans") |>
-  select(explanatory, model, everything())
-rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
-
-
-#### heterogeneity test 
-heterogeneity_base_y_10ans <- data.frame(explanatory = character(),
-                                         model = factor(),
-                                         p_value_heterogeneity = numeric(), 
-                                         stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  test_1 <- clogit(y_10ans ~ strata(match), data = bdd_danish)
-  
-  formula <- as.formula(paste("y_10ans ~", var, "+ strata(match)"))
-  test_2 <- clogit(formula, data = bdd_danish)
-  
-  anova <- broom::tidy(anova(test_1, test_2, test = "LR"))
-  p_value_heterogeneity <- anova$p.value[2]
-  
-  heterogeneity_base_y_10ans <- rbind(heterogeneity_base_y_10ans, 
-                                      data.frame(explanatory = var,
-                                                 model = "base", 
-                                                 analysis = "main_y_10ans",
-                                                 p_value_heterogeneity = p_value_heterogeneity))
-}
-rm(var, test_1, test_2, formula, anova, p_value_heterogeneity)
-
-
-#### trend test 
-trend_base_y_10ans <- data.frame(explanatory = character(),
-                                 model = factor(), 
-                                 p_value_trend = numeric(), 
-                                 stringsAsFactors = FALSE)
-
-for (var in proteomic_quart_med) {
-  
-  formula <- as.formula(paste("y_10ans ~", var, "+ strata(match)"))
-  test <- 
-    clogit(formula, data = bdd_danish) |>
-    summary() 
-  p_value_trend <- test$coefficients[var, "Pr(>|z|)"]
-  
-  trend_base_y_10ans <- rbind(trend_base_y_10ans, 
-                              data.frame(explanatory = var,
-                                         model = "base", 
-                                         analysis = "main_y_10ans",
-                                         p_value_trend = p_value_trend))
-}
-rm(var, test, formula, p_value_trend)
-
 #### model 2 sd ----
 model2_sd_y_10ans <- data.frame(explanatory = character(),
                                 term = integer(),
@@ -1002,8 +465,8 @@ model2_sd_y_10ans <- data.frame(explanatory = character(),
 
 for (var in proteomic_sd) {
   
-  formula <- as.formula(paste("y_10ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  model <- clogit(formula, data = bdd_danish)
+  formula <- as.formula(paste("y_10ans ~", var, "+ birth_year + sex + smoking_2cat_i + bmi"))
+  model <- glm(formula, family = binomial(link = "logit"), data = bdd_danish)
   model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
   OR <- exp(model_summary$estimate)
   lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
@@ -1028,92 +491,6 @@ model2_sd_y_10ans <- model2_sd_y_10ans |>
   select(explanatory, model, everything())
 rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
 
-#### model 2 quartiles ----
-model2_quart_y_10ans <- data.frame(explanatory = character(),
-                                   term = integer(),
-                                   OR = numeric(),
-                                   lower_CI = numeric(),
-                                   upper_CI = numeric(),
-                                   p_value = numeric(),
-                                   stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  formula <- as.formula(paste("y_10ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  model <- clogit(formula, data = bdd_danish)
-  model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
-  OR <- exp(model_summary$estimate)
-  lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
-  upper_CI <- exp(model_summary$estimate + 1.96 * model_summary$std.error)
-  p_value <- model_summary$p.value
-  term <- model_summary$term
-  model2_quart_y_10ans <- rbind(model2_quart_y_10ans, data.frame(explanatory = var,
-                                                                 term = term, 
-                                                                 OR = OR,
-                                                                 lower_CI = lower_CI,
-                                                                 upper_CI = upper_CI,
-                                                                 p_value = p_value))
-}
-
-model2_quart_y_10ans <- model2_quart_y_10ans |> 
-  mutate(
-    term = case_when(
-      grepl("_quartQ2", term) ~ "Quartile 2",
-      grepl("_quartQ3", term) ~ "Quartile 3",
-      grepl("_quartQ4", term) ~ "Quartile 4",
-      TRUE ~ NA_character_),
-    model = "adjusted", 
-    analysis = "main_y_10ans") |>
-  select(explanatory, model, everything())
-rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
-
-### heterogeneity tests
-heterogeneity_adjusted_y_10ans <- data.frame(explanatory = character(),
-                                             model = factor(), 
-                                             p_value_heterogeneity = numeric(), 
-                                             stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  test_1 <- clogit(y_10ans ~ strata(match) + smoking_2cat_i + bmi, data = bdd_danish)
-  
-  formula <- as.formula(paste("y_10ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  test_2 <- clogit(formula, data = bdd_danish)
-  
-  anova <- broom::tidy(anova(test_1, test_2, test = "LR"))
-  p_value_heterogeneity <- anova$p.value[2]
-  
-  heterogeneity_adjusted_y_10ans <- rbind(heterogeneity_adjusted_y_10ans, 
-                                          data.frame(explanatory = var,
-                                                     model = "adjusted", 
-                                                     analysis = "main_y_10ans",
-                                                     p_value_heterogeneity = p_value_heterogeneity))
-}
-rm(var, test_1, test_2, formula, anova, p_value_heterogeneity)
-
-
-
-### trend tests
-trend_adjusted_y_10ans <- data.frame(explanatory = character(),
-                                     model = factor(), 
-                                     p_value_trend = numeric(), 
-                                     stringsAsFactors = FALSE)
-
-for (var in proteomic_quart_med) {
-  
-  formula <- as.formula(paste("y_10ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  test <- clogit(formula, data = bdd_danish) |> summary()
-  p_value_trend <- test$coefficients[var, "Pr(>|z|)"]
-  
-  trend_adjusted_y_10ans <- rbind(trend_adjusted_y_10ans, 
-                                  data.frame(explanatory = var,
-                                             model = "adjusted", 
-                                             analysis = "main_y_10ans",
-                                             p_value_trend = p_value_trend))
-}
-rm(var, test, formula, p_value_trend)
-
-
 ### Horizon 15 ans ----
 #### model 1 sd ----
 model1_sd_y_15ans <- data.frame(explanatory = character(),
@@ -1126,9 +503,9 @@ model1_sd_y_15ans <- data.frame(explanatory = character(),
 
 for (var in proteomic_sd) {
   
-  formula <- as.formula(paste("y_15ans ~", var, "+ strata(match)"))
+  formula <- as.formula(paste("y_15ans ~", var, "+ birth_year + sex"))
   
-  model <- clogit(formula, data = bdd_danish)
+  model <- glm(formula, family = binomial(link = "logit"), data = bdd_danish)
   
   model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
   
@@ -1157,96 +534,6 @@ model1_sd_y_15ans <- model1_sd_y_15ans |>
 rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
 
 
-#### model 1 quartiles ----
-model1_quart_y_15ans <- data.frame(explanatory = character(),
-                                   term = integer(),
-                                   OR = numeric(),
-                                   lower_CI = numeric(),
-                                   upper_CI = numeric(),
-                                   p_value = numeric(),
-                                   stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  formula <- as.formula(paste("y_15ans ~", var, "+ strata(match)"))
-  
-  model <- clogit(formula, data = bdd_danish)
-  
-  model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
-  
-  OR <- exp(model_summary$estimate)
-  lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
-  upper_CI <- exp(model_summary$estimate + 1.96 * model_summary$std.error)
-  p_value <- model_summary$p.value
-  term <- model_summary$term
-  
-  model1_quart_y_15ans <- rbind(model1_quart_y_15ans, data.frame(explanatory = var,
-                                                                 term = term, 
-                                                                 OR = OR,
-                                                                 lower_CI = lower_CI,
-                                                                 upper_CI = upper_CI,
-                                                                 p_value = p_value))
-}
-
-model1_quart_y_15ans <- model1_quart_y_15ans |> 
-  mutate(
-    term = case_when(
-      grepl("_quartQ2", term) ~ "Quartile 2",
-      grepl("_quartQ3", term) ~ "Quartile 3",
-      grepl("_quartQ4", term) ~ "Quartile 4",
-      TRUE ~ NA_character_),
-    model = "base", 
-    analysis = "main_y_15ans") |>
-  select(explanatory, model, everything())
-rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
-
-
-#### heterogeneity test 
-heterogeneity_base_y_15ans <- data.frame(explanatory = character(),
-                                         model = factor(),
-                                         p_value_heterogeneity = numeric(), 
-                                         stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  test_1 <- clogit(y_15ans ~ strata(match), data = bdd_danish)
-  
-  formula <- as.formula(paste("y_15ans ~", var, "+ strata(match)"))
-  test_2 <- clogit(formula, data = bdd_danish)
-  
-  anova <- broom::tidy(anova(test_1, test_2, test = "LR"))
-  p_value_heterogeneity <- anova$p.value[2]
-  
-  heterogeneity_base_y_15ans <- rbind(heterogeneity_base_y_15ans, 
-                                      data.frame(explanatory = var,
-                                                 model = "base", 
-                                                 analysis = "main_y_15ans",
-                                                 p_value_heterogeneity = p_value_heterogeneity))
-}
-rm(var, test_1, test_2, formula, anova, p_value_heterogeneity)
-
-
-#### trend test 
-trend_base_y_15ans <- data.frame(explanatory = character(),
-                                 model = factor(), 
-                                 p_value_trend = numeric(), 
-                                 stringsAsFactors = FALSE)
-
-for (var in proteomic_quart_med) {
-  
-  formula <- as.formula(paste("y_15ans ~", var, "+ strata(match)"))
-  test <- 
-    clogit(formula, data = bdd_danish) |>
-    summary() 
-  p_value_trend <- test$coefficients[var, "Pr(>|z|)"]
-  
-  trend_base_y_15ans <- rbind(trend_base_y_15ans, 
-                              data.frame(explanatory = var,
-                                         model = "base", 
-                                         analysis = "main_y_15ans",
-                                         p_value_trend = p_value_trend))
-}
-rm(var, test, formula, p_value_trend)
 
 #### model 2 sd ----
 model2_sd_y_15ans <- data.frame(explanatory = character(),
@@ -1259,8 +546,8 @@ model2_sd_y_15ans <- data.frame(explanatory = character(),
 
 for (var in proteomic_sd) {
   
-  formula <- as.formula(paste("y_15ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  model <- clogit(formula, data = bdd_danish)
+  formula <- as.formula(paste("y_15ans ~", var, "+ birth_year + sex + smoking_2cat_i + bmi"))
+  model <- glm(formula, family = binomial(link = "logit"), data = bdd_danish)
   model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
   OR <- exp(model_summary$estimate)
   lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
@@ -1285,92 +572,6 @@ model2_sd_y_15ans <- model2_sd_y_15ans |>
   select(explanatory, model, everything())
 rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
 
-#### model 2 quartiles ----
-model2_quart_y_15ans <- data.frame(explanatory = character(),
-                                   term = integer(),
-                                   OR = numeric(),
-                                   lower_CI = numeric(),
-                                   upper_CI = numeric(),
-                                   p_value = numeric(),
-                                   stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  formula <- as.formula(paste("y_15ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  model <- clogit(formula, data = bdd_danish)
-  model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
-  OR <- exp(model_summary$estimate)
-  lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
-  upper_CI <- exp(model_summary$estimate + 1.96 * model_summary$std.error)
-  p_value <- model_summary$p.value
-  term <- model_summary$term
-  model2_quart_y_15ans <- rbind(model2_quart_y_15ans, data.frame(explanatory = var,
-                                                                 term = term, 
-                                                                 OR = OR,
-                                                                 lower_CI = lower_CI,
-                                                                 upper_CI = upper_CI,
-                                                                 p_value = p_value))
-}
-
-model2_quart_y_15ans <- model2_quart_y_15ans |> 
-  mutate(
-    term = case_when(
-      grepl("_quartQ2", term) ~ "Quartile 2",
-      grepl("_quartQ3", term) ~ "Quartile 3",
-      grepl("_quartQ4", term) ~ "Quartile 4",
-      TRUE ~ NA_character_),
-    model = "adjusted", 
-    analysis = "main_y_15ans") |>
-  select(explanatory, model, everything())
-rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
-
-### heterogeneity tests
-heterogeneity_adjusted_y_15ans <- data.frame(explanatory = character(),
-                                             model = factor(), 
-                                             p_value_heterogeneity = numeric(), 
-                                             stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  test_1 <- clogit(y_15ans ~ strata(match) + smoking_2cat_i + bmi, data = bdd_danish)
-  
-  formula <- as.formula(paste("y_15ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  test_2 <- clogit(formula, data = bdd_danish)
-  
-  anova <- broom::tidy(anova(test_1, test_2, test = "LR"))
-  p_value_heterogeneity <- anova$p.value[2]
-  
-  heterogeneity_adjusted_y_15ans <- rbind(heterogeneity_adjusted_y_15ans, 
-                                          data.frame(explanatory = var,
-                                                     model = "adjusted", 
-                                                     analysis = "main_y_15ans",
-                                                     p_value_heterogeneity = p_value_heterogeneity))
-}
-rm(var, test_1, test_2, formula, anova, p_value_heterogeneity)
-
-
-
-### trend tests
-trend_adjusted_y_15ans <- data.frame(explanatory = character(),
-                                     model = factor(), 
-                                     p_value_trend = numeric(), 
-                                     stringsAsFactors = FALSE)
-
-for (var in proteomic_quart_med) {
-  
-  formula <- as.formula(paste("y_15ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  test <- clogit(formula, data = bdd_danish) |> summary()
-  p_value_trend <- test$coefficients[var, "Pr(>|z|)"]
-  
-  trend_adjusted_y_15ans <- rbind(trend_adjusted_y_15ans, 
-                                  data.frame(explanatory = var,
-                                             model = "adjusted", 
-                                             analysis = "main_y_15ans",
-                                             p_value_trend = p_value_trend))
-}
-rm(var, test, formula, p_value_trend)
-
-
 
 ### Horizon 5 à 10 ans ----
 #### model 1 sd ----
@@ -1384,9 +585,9 @@ model1_sd_y_5_10ans <- data.frame(explanatory = character(),
 
 for (var in proteomic_sd) {
   
-  formula <- as.formula(paste("y_5_10ans ~", var, "+ strata(match)"))
+  formula <- as.formula(paste("y_5_10ans ~", var, "+ birth_year + sex"))
   
-  model <- clogit(formula, data = bdd_danish)
+  model <- glm(formula, family = binomial(link = "logit"), data = bdd_danish)
   
   model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
   
@@ -1415,97 +616,6 @@ model1_sd_y_5_10ans <- model1_sd_y_5_10ans |>
 rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
 
 
-#### model 1 quartiles ----
-model1_quart_y_5_10ans <- data.frame(explanatory = character(),
-                           term = integer(),
-                           OR = numeric(),
-                           lower_CI = numeric(),
-                           upper_CI = numeric(),
-                           p_value = numeric(),
-                           stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  formula <- as.formula(paste("y_5_10ans ~", var, "+ strata(match)"))
-  
-  model <- clogit(formula, data = bdd_danish)
-  
-  model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
-  
-  OR <- exp(model_summary$estimate)
-  lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
-  upper_CI <- exp(model_summary$estimate + 1.96 * model_summary$std.error)
-  p_value <- model_summary$p.value
-  term <- model_summary$term
-  
-  model1_quart_y_5_10ans <- rbind(model1_quart_y_5_10ans, data.frame(explanatory = var,
-                                                 term = term, 
-                                                 OR = OR,
-                                                 lower_CI = lower_CI,
-                                                 upper_CI = upper_CI,
-                                                 p_value = p_value))
-}
-
-model1_quart_y_5_10ans <- model1_quart_y_5_10ans |> 
-  mutate(
-    term = case_when(
-      grepl("_quartQ2", term) ~ "Quartile 2",
-      grepl("_quartQ3", term) ~ "Quartile 3",
-      grepl("_quartQ4", term) ~ "Quartile 4",
-      TRUE ~ NA_character_),
-    model = "base", 
-    analysis = "main_y_5_10ans") |>
-  select(explanatory, model, everything())
-rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
-
-
-#### heterogeneity test 
-heterogeneity_base_y_5_10ans <- data.frame(explanatory = character(),
-                                 model = factor(),
-                                 p_value_heterogeneity = numeric(), 
-                                 stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  test_1 <- clogit(y_5_10ans ~ strata(match), data = bdd_danish)
-  
-  formula <- as.formula(paste("y_5_10ans ~", var, "+ strata(match)"))
-  test_2 <- clogit(formula, data = bdd_danish)
-  
-  anova <- broom::tidy(anova(test_1, test_2, test = "LR"))
-  p_value_heterogeneity <- anova$p.value[2]
-  
-  heterogeneity_base_y_5_10ans <- rbind(heterogeneity_base_y_5_10ans, 
-                              data.frame(explanatory = var,
-                                         model = "base", 
-                                         analysis = "main_y_5_10ans",
-                                         p_value_heterogeneity = p_value_heterogeneity))
-}
-rm(var, test_1, test_2, formula, anova, p_value_heterogeneity)
-
-
-#### trend test 
-trend_base_y_5_10ans <- data.frame(explanatory = character(),
-                         model = factor(), 
-                         p_value_trend = numeric(), 
-                         stringsAsFactors = FALSE)
-
-for (var in proteomic_quart_med) {
-  
-  formula <- as.formula(paste("y_5_10ans ~", var, "+ strata(match)"))
-  test <- 
-    clogit(formula, data = bdd_danish) |>
-    summary() 
-  p_value_trend <- test$coefficients[var, "Pr(>|z|)"]
-  
-  trend_base_y_5_10ans <- rbind(trend_base_y_5_10ans, 
-                      data.frame(explanatory = var,
-                                 model = "base", 
-                                 analysis = "main_y_5_10ans",
-                                 p_value_trend = p_value_trend))
-}
-rm(var, test, formula, p_value_trend)
-
 #### model 2 sd ----
 model2_sd_y_5_10ans <- data.frame(explanatory = character(),
                         term = integer(),
@@ -1517,8 +627,8 @@ model2_sd_y_5_10ans <- data.frame(explanatory = character(),
 
 for (var in proteomic_sd) {
   
-  formula <- as.formula(paste("y_5_10ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  model <- clogit(formula, data = bdd_danish)
+  formula <- as.formula(paste("y_5_10ans ~", var, "+ birth_year + sex + smoking_2cat_i + bmi"))
+  model <- glm(formula, family = binomial(link = "logit"), data = bdd_danish)
   model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
   OR <- exp(model_summary$estimate)
   lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
@@ -1543,91 +653,6 @@ model2_sd_y_5_10ans <- model2_sd_y_5_10ans |>
   select(explanatory, model, everything())
 rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
 
-#### model 2 quartiles ----
-model2_quart_y_5_10ans <- data.frame(explanatory = character(),
-                           term = integer(),
-                           OR = numeric(),
-                           lower_CI = numeric(),
-                           upper_CI = numeric(),
-                           p_value = numeric(),
-                           stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  formula <- as.formula(paste("y_5_10ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  model <- clogit(formula, data = bdd_danish)
-  model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
-  OR <- exp(model_summary$estimate)
-  lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
-  upper_CI <- exp(model_summary$estimate + 1.96 * model_summary$std.error)
-  p_value <- model_summary$p.value
-  term <- model_summary$term
-  model2_quart_y_5_10ans <- rbind(model2_quart_y_5_10ans, data.frame(explanatory = var,
-                                                 term = term, 
-                                                 OR = OR,
-                                                 lower_CI = lower_CI,
-                                                 upper_CI = upper_CI,
-                                                 p_value = p_value))
-}
-
-model2_quart_y_5_10ans <- model2_quart_y_5_10ans |> 
-  mutate(
-    term = case_when(
-      grepl("_quartQ2", term) ~ "Quartile 2",
-      grepl("_quartQ3", term) ~ "Quartile 3",
-      grepl("_quartQ4", term) ~ "Quartile 4",
-      TRUE ~ NA_character_),
-    model = "adjusted", 
-    analysis = "main_y_5_10ans") |>
-  select(explanatory, model, everything())
-rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
-
-### heterogeneity tests
-heterogeneity_adjusted_y_5_10ans <- data.frame(explanatory = character(),
-                                     model = factor(), 
-                                     p_value_heterogeneity = numeric(), 
-                                     stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  test_1 <- clogit(y_5_10ans ~ strata(match) + smoking_2cat_i + bmi, data = bdd_danish)
-  
-  formula <- as.formula(paste("y_5_10ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  test_2 <- clogit(formula, data = bdd_danish)
-  
-  anova <- broom::tidy(anova(test_1, test_2, test = "LR"))
-  p_value_heterogeneity <- anova$p.value[2]
-  
-  heterogeneity_adjusted_y_5_10ans <- rbind(heterogeneity_adjusted_y_5_10ans, 
-                                  data.frame(explanatory = var,
-                                             model = "adjusted", 
-                                             analysis = "main_y_5_10ans",
-                                             p_value_heterogeneity = p_value_heterogeneity))
-}
-rm(var, test_1, test_2, formula, anova, p_value_heterogeneity)
-
-
-
-### trend tests
-trend_adjusted_y_5_10ans <- data.frame(explanatory = character(),
-                             model = factor(), 
-                             p_value_trend = numeric(), 
-                             stringsAsFactors = FALSE)
-
-for (var in proteomic_quart_med) {
-  
-  formula <- as.formula(paste("y_5_10ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  test <- clogit(formula, data = bdd_danish) |> summary()
-  p_value_trend <- test$coefficients[var, "Pr(>|z|)"]
-  
-  trend_adjusted_y_5_10ans <- rbind(trend_adjusted_y_5_10ans, 
-                          data.frame(explanatory = var,
-                                     model = "adjusted", 
-                                     analysis = "main_y_5_10ans",
-                                     p_value_trend = p_value_trend))
-}
-rm(var, test, formula, p_value_trend)
-
 
 ### Horizon 10 à 15 ans ----
 #### model 1 sd ----
@@ -1641,9 +666,9 @@ model1_sd_y_10_15ans <- data.frame(explanatory = character(),
 
 for (var in proteomic_sd) {
   
-  formula <- as.formula(paste("y_10_15ans ~", var, "+ strata(match)"))
+  formula <- as.formula(paste("y_10_15ans ~", var, "+ birth_year + sex"))
   
-  model <- clogit(formula, data = bdd_danish)
+  model <- glm(formula, family = binomial(link = "logit"), data = bdd_danish)
   
   model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
   
@@ -1672,97 +697,6 @@ model1_sd_y_10_15ans <- model1_sd_y_10_15ans |>
 rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
 
 
-#### model 1 quartiles ----
-model1_quart_y_10_15ans <- data.frame(explanatory = character(),
-                                   term = integer(),
-                                   OR = numeric(),
-                                   lower_CI = numeric(),
-                                   upper_CI = numeric(),
-                                   p_value = numeric(),
-                                   stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  formula <- as.formula(paste("y_10_15ans ~", var, "+ strata(match)"))
-  
-  model <- clogit(formula, data = bdd_danish)
-  
-  model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
-  
-  OR <- exp(model_summary$estimate)
-  lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
-  upper_CI <- exp(model_summary$estimate + 1.96 * model_summary$std.error)
-  p_value <- model_summary$p.value
-  term <- model_summary$term
-  
-  model1_quart_y_10_15ans <- rbind(model1_quart_y_10_15ans, data.frame(explanatory = var,
-                                                                 term = term, 
-                                                                 OR = OR,
-                                                                 lower_CI = lower_CI,
-                                                                 upper_CI = upper_CI,
-                                                                 p_value = p_value))
-}
-
-model1_quart_y_10_15ans <- model1_quart_y_10_15ans |> 
-  mutate(
-    term = case_when(
-      grepl("_quartQ2", term) ~ "Quartile 2",
-      grepl("_quartQ3", term) ~ "Quartile 3",
-      grepl("_quartQ4", term) ~ "Quartile 4",
-      TRUE ~ NA_character_),
-    model = "base", 
-    analysis = "main_y_10_15ans") |>
-  select(explanatory, model, everything())
-rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
-
-
-#### heterogeneity test 
-heterogeneity_base_y_10_15ans <- data.frame(explanatory = character(),
-                                         model = factor(),
-                                         p_value_heterogeneity = numeric(), 
-                                         stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  test_1 <- clogit(y_10_15ans ~ strata(match), data = bdd_danish)
-  
-  formula <- as.formula(paste("y_10_15ans ~", var, "+ strata(match)"))
-  test_2 <- clogit(formula, data = bdd_danish)
-  
-  anova <- broom::tidy(anova(test_1, test_2, test = "LR"))
-  p_value_heterogeneity <- anova$p.value[2]
-  
-  heterogeneity_base_y_10_15ans <- rbind(heterogeneity_base_y_10_15ans, 
-                              data.frame(explanatory = var,
-                                         model = "base", 
-                                         analysis = "main_y_10_15ans",
-                                         p_value_heterogeneity = p_value_heterogeneity))
-}
-rm(var, test_1, test_2, formula, anova, p_value_heterogeneity)
-
-
-#### trend test 
-trend_base_y_10_15ans <- data.frame(explanatory = character(),
-                                 model = factor(), 
-                                 p_value_trend = numeric(), 
-                                 stringsAsFactors = FALSE)
-
-for (var in proteomic_quart_med) {
-  
-  formula <- as.formula(paste("y_10_15ans ~", var, "+ strata(match)"))
-  test <- 
-    clogit(formula, data = bdd_danish) |>
-    summary() 
-  p_value_trend <- test$coefficients[var, "Pr(>|z|)"]
-  
-  trend_base_y_10_15ans <- rbind(trend_base_y_10_15ans, 
-                              data.frame(explanatory = var,
-                                         model = "base", 
-                                         analysis = "main_y_10_15ans",
-                                         p_value_trend = p_value_trend))
-}
-rm(var, test, formula, p_value_trend)
-
 #### model 2 sd ----
 model2_sd_y_10_15ans <- data.frame(explanatory = character(),
                                 term = integer(),
@@ -1774,8 +708,8 @@ model2_sd_y_10_15ans <- data.frame(explanatory = character(),
 
 for (var in proteomic_sd) {
   
-  formula <- as.formula(paste("y_10_15ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  model <- clogit(formula, data = bdd_danish)
+  formula <- as.formula(paste("y_10_15ans ~", var, "+ birth_year + sex + smoking_2cat_i + bmi"))
+  model <- glm(formula, family = binomial(link = "logit"), data = bdd_danish)
   model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
   OR <- exp(model_summary$estimate)
   lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
@@ -1800,93 +734,6 @@ model2_sd_y_10_15ans <- model2_sd_y_10_15ans |>
   select(explanatory, model, everything())
 rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
 
-#### model 2 quartiles ----
-model2_quart_y_10_15ans <- data.frame(explanatory = character(),
-                                   term = integer(),
-                                   OR = numeric(),
-                                   lower_CI = numeric(),
-                                   upper_CI = numeric(),
-                                   p_value = numeric(),
-                                   stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  formula <- as.formula(paste("y_10_15ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  model <- clogit(formula, data = bdd_danish)
-  model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
-  OR <- exp(model_summary$estimate)
-  lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
-  upper_CI <- exp(model_summary$estimate + 1.96 * model_summary$std.error)
-  p_value <- model_summary$p.value
-  term <- model_summary$term
-  model2_quart_y_10_15ans <- rbind(model2_quart_y_10_15ans, data.frame(explanatory = var,
-                                                 term = term, 
-                                                 OR = OR,
-                                                 lower_CI = lower_CI,
-                                                 upper_CI = upper_CI,
-                                                 p_value = p_value))
-}
-
-model2_quart_y_10_15ans <- model2_quart_y_10_15ans |> 
-  mutate(
-    term = case_when(
-      grepl("_quartQ2", term) ~ "Quartile 2",
-      grepl("_quartQ3", term) ~ "Quartile 3",
-      grepl("_quartQ4", term) ~ "Quartile 4",
-      TRUE ~ NA_character_),
-    model = "adjusted", 
-    analysis = "main_y_10_15ans") |>
-  select(explanatory, model, everything())
-rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
-
-
-### heterogeneity tests
-heterogeneity_adjusted_y_10_15ans <- data.frame(explanatory = character(),
-                                             model = factor(), 
-                                             p_value_heterogeneity = numeric(), 
-                                             stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  test_1 <- clogit(y_10_15ans ~ strata(match) + smoking_2cat_i + bmi, data = bdd_danish)
-  
-  formula <- as.formula(paste("y_10_15ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  test_2 <- clogit(formula, data = bdd_danish)
-  
-  anova <- broom::tidy(anova(test_1, test_2, test = "LR"))
-  p_value_heterogeneity <- anova$p.value[2]
-  
-  heterogeneity_adjusted_y_10_15ans <- rbind(heterogeneity_adjusted_y_10_15ans, 
-                                          data.frame(explanatory = var,
-                                                     model = "adjusted", 
-                                                     analysis = "main_y_10_15ans",
-                                                     p_value_heterogeneity = p_value_heterogeneity))
-}
-rm(var, test_1, test_2, formula, anova, p_value_heterogeneity)
-
-
-
-### trend tests
-trend_adjusted_y_10_15ans <- data.frame(explanatory = character(),
-                                     model = factor(), 
-                                     p_value_trend = numeric(), 
-                                     stringsAsFactors = FALSE)
-
-for (var in proteomic_quart_med) {
-  
-  formula <- as.formula(paste("y_10_15ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  test <- clogit(formula, data = bdd_danish) |> summary()
-  p_value_trend <- test$coefficients[var, "Pr(>|z|)"]
-  
-  trend_adjusted_y_10_15ans <- rbind(trend_adjusted_y_10_15ans, 
-                                  data.frame(explanatory = var,
-                                             model = "adjusted", 
-                                             analysis = "main_y_10_15ans",
-                                             p_value_trend = p_value_trend))
-}
-rm(var, test, formula, p_value_trend)
-
-
 ### Horizon 15 ans à 20 ans ----
 #### model 1 sd ----
 model1_sd_y_15_20ans <- data.frame(explanatory = character(),
@@ -1899,9 +746,9 @@ model1_sd_y_15_20ans <- data.frame(explanatory = character(),
 
 for (var in proteomic_sd) {
   
-  formula <- as.formula(paste("y_15_20ans ~", var, "+ strata(match)"))
+  formula <- as.formula(paste("y_15_20ans ~", var, "+ birth_year + sex"))
   
-  model <- clogit(formula, data = bdd_danish)
+  model <- glm(formula, family = binomial(link = "logit"), data = bdd_danish)
   
   model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
   
@@ -1930,97 +777,6 @@ model1_sd_y_15_20ans <- model1_sd_y_15_20ans |>
 rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
 
 
-#### model 1 quartiles ----
-model1_quart_y_15_20ans <- data.frame(explanatory = character(),
-                                      term = integer(),
-                                      OR = numeric(),
-                                      lower_CI = numeric(),
-                                      upper_CI = numeric(),
-                                      p_value = numeric(),
-                                      stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  formula <- as.formula(paste("y_15_20ans ~", var, "+ strata(match)"))
-  
-  model <- clogit(formula, data = bdd_danish)
-  
-  model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
-  
-  OR <- exp(model_summary$estimate)
-  lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
-  upper_CI <- exp(model_summary$estimate + 1.96 * model_summary$std.error)
-  p_value <- model_summary$p.value
-  term <- model_summary$term
-  
-  model1_quart_y_15_20ans <- rbind(model1_quart_y_15_20ans, data.frame(explanatory = var,
-                                                                       term = term, 
-                                                                       OR = OR,
-                                                                       lower_CI = lower_CI,
-                                                                       upper_CI = upper_CI,
-                                                                       p_value = p_value))
-}
-
-model1_quart_y_15_20ans <- model1_quart_y_15_20ans |> 
-  mutate(
-    term = case_when(
-      grepl("_quartQ2", term) ~ "Quartile 2",
-      grepl("_quartQ3", term) ~ "Quartile 3",
-      grepl("_quartQ4", term) ~ "Quartile 4",
-      TRUE ~ NA_character_),
-    model = "base", 
-    analysis = "main_y_15_20ans") |>
-  select(explanatory, model, everything())
-rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
-
-
-#### heterogeneity test 
-heterogeneity_base_y_15_20ans <- data.frame(explanatory = character(),
-                                            model = factor(),
-                                            p_value_heterogeneity = numeric(), 
-                                            stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  test_1 <- clogit(y_15_20ans ~ strata(match), data = bdd_danish)
-  
-  formula <- as.formula(paste("y_15_20ans ~", var, "+ strata(match)"))
-  test_2 <- clogit(formula, data = bdd_danish)
-  
-  anova <- broom::tidy(anova(test_1, test_2, test = "LR"))
-  p_value_heterogeneity <- anova$p.value[2]
-  
-  heterogeneity_base_y_15_20ans <- rbind(heterogeneity_base_y_15_20ans, 
-                                         data.frame(explanatory = var,
-                                                    model = "base", 
-                                                    analysis = "main_y_15_20ans",
-                                                    p_value_heterogeneity = p_value_heterogeneity))
-}
-rm(var, test_1, test_2, formula, anova, p_value_heterogeneity)
-
-
-#### trend test 
-trend_base_y_15_20ans <- data.frame(explanatory = character(),
-                                    model = factor(), 
-                                    p_value_trend = numeric(), 
-                                    stringsAsFactors = FALSE)
-
-for (var in proteomic_quart_med) {
-  
-  formula <- as.formula(paste("y_15_20ans ~", var, "+ strata(match)"))
-  test <- 
-    clogit(formula, data = bdd_danish) |>
-    summary() 
-  p_value_trend <- test$coefficients[var, "Pr(>|z|)"]
-  
-  trend_base_y_15_20ans <- rbind(trend_base_y_15_20ans, 
-                                 data.frame(explanatory = var,
-                                            model = "base", 
-                                            analysis = "main_y_15_20ans",
-                                            p_value_trend = p_value_trend))
-}
-rm(var, test, formula, p_value_trend)
-
 #### model 2 sd ----
 model2_sd_y_15_20ans <- data.frame(explanatory = character(),
                                    term = integer(),
@@ -2032,8 +788,8 @@ model2_sd_y_15_20ans <- data.frame(explanatory = character(),
 
 for (var in proteomic_sd) {
   
-  formula <- as.formula(paste("y_15_20ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  model <- clogit(formula, data = bdd_danish)
+  formula <- as.formula(paste("y_15_20ans ~", var, "+ birth_year + sex + smoking_2cat_i + bmi"))
+  model <- glm(formula, family = binomial(link = "logit"), data = bdd_danish)
   model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
   OR <- exp(model_summary$estimate)
   lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
@@ -2058,125 +814,26 @@ model2_sd_y_15_20ans <- model2_sd_y_15_20ans |>
   select(explanatory, model, everything())
 rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
 
-#### model 2 quartiles ----
-model2_quart_y_15_20ans <- data.frame(explanatory = character(),
-                                      term = integer(),
-                                      OR = numeric(),
-                                      lower_CI = numeric(),
-                                      upper_CI = numeric(),
-                                      p_value = numeric(),
-                                      stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  formula <- as.formula(paste("y_15_20ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  model <- clogit(formula, data = bdd_danish)
-  model_summary <- tidy(model) |> filter(grepl(paste0("^", var), term))
-  OR <- exp(model_summary$estimate)
-  lower_CI <- exp(model_summary$estimate - 1.96 * model_summary$std.error)
-  upper_CI <- exp(model_summary$estimate + 1.96 * model_summary$std.error)
-  p_value <- model_summary$p.value
-  term <- model_summary$term
-  model2_quart_y_15_20ans <- rbind(model2_quart_y_15_20ans, data.frame(explanatory = var,
-                                                                       term = term, 
-                                                                       OR = OR,
-                                                                       lower_CI = lower_CI,
-                                                                       upper_CI = upper_CI,
-                                                                       p_value = p_value))
-}
-
-model2_quart_y_15_20ans <- model2_quart_y_15_20ans |> 
-  mutate(
-    term = case_when(
-      grepl("_quartQ2", term) ~ "Quartile 2",
-      grepl("_quartQ3", term) ~ "Quartile 3",
-      grepl("_quartQ4", term) ~ "Quartile 4",
-      TRUE ~ NA_character_),
-    model = "adjusted", 
-    analysis = "main_y_15_20ans") |>
-  select(explanatory, model, everything())
-rm(model, lower_CI, upper_CI, term, formula, p_value, OR, model_summary, var)
-
-
-### heterogeneity tests
-heterogeneity_adjusted_y_15_20ans <- data.frame(explanatory = character(),
-                                                model = factor(), 
-                                                p_value_heterogeneity = numeric(), 
-                                                stringsAsFactors = FALSE)
-
-for (var in proteomic_quart) {
-  
-  test_1 <- clogit(y_15_20ans ~ strata(match) + smoking_2cat_i + bmi, data = bdd_danish)
-  
-  formula <- as.formula(paste("y_15_20ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  test_2 <- clogit(formula, data = bdd_danish)
-  
-  anova <- broom::tidy(anova(test_1, test_2, test = "LR"))
-  p_value_heterogeneity <- anova$p.value[2]
-  
-  heterogeneity_adjusted_y_15_20ans <- rbind(heterogeneity_adjusted_y_15_20ans, 
-                                             data.frame(explanatory = var,
-                                                        model = "adjusted", 
-                                                        analysis = "main_y_15_20ans",
-                                                        p_value_heterogeneity = p_value_heterogeneity))
-}
-rm(var, test_1, test_2, formula, anova, p_value_heterogeneity)
-
-
-
-### trend tests
-trend_adjusted_y_15_20ans <- data.frame(explanatory = character(),
-                                        model = factor(), 
-                                        p_value_trend = numeric(), 
-                                        stringsAsFactors = FALSE)
-
-for (var in proteomic_quart_med) {
-  
-  formula <- as.formula(paste("y_15_20ans ~", var, "+ strata(match) + smoking_2cat_i + bmi"))
-  test <- clogit(formula, data = bdd_danish) |> summary()
-  p_value_trend <- test$coefficients[var, "Pr(>|z|)"]
-  
-  trend_adjusted_y_15_20ans <- rbind(trend_adjusted_y_15_20ans, 
-                                     data.frame(explanatory = var,
-                                                model = "adjusted", 
-                                                analysis = "main_y_15_20ans",
-                                                p_value_trend = p_value_trend))
-}
-rm(var, test, formula, p_value_trend)
-
-
 
 ### Assemblage ----
 main_results <- 
   bind_rows(model1_sd_y_10ans,                                            # main analyses
             model2_sd_y_10ans, 
-            model1_quart_y_10ans, 
-            model2_quart_y_10ans, 
             
             model1_sd_y_15ans,                                            # main analyses
             model2_sd_y_15ans, 
-            model1_quart_y_15ans, 
-            model2_quart_y_15ans, 
             
             model1_sd_y_5_10ans,                                            # main analyses
             model2_sd_y_5_10ans, 
-            model1_quart_y_5_10ans, 
-            model2_quart_y_5_10ans, 
             
             model1_sd_y_10_15ans,                                            # main analyses
             model2_sd_y_10_15ans, 
-            model1_quart_y_10_15ans, 
-            model2_quart_y_10_15ans, 
             
             model1_sd_y_15_20ans,                                            # main analyses
-            model2_sd_y_15_20ans, 
-            model1_quart_y_15_20ans, 
-            model2_quart_y_15_20ans) |>
+            model2_sd_y_15_20ans) |>
   
   mutate(explanatory = if_else(str_detect(explanatory, "NEFL"), "proteomic_neuro_explo_NEFL", explanatory), 
          
-         explanatory = gsub("_quart_med", "", explanatory), 
-         explanatory = gsub("_quart", "", explanatory), 
          explanatory = gsub("_sd", "", explanatory), 
          
          OR_raw = OR, 
@@ -2239,68 +896,9 @@ main_results <-
          starts_with("p_value"), 
          lower_CI, upper_CI) 
 
-heterogeneity_tests_y_10ans <-                                                  # y_10ans
-  bind_rows(heterogeneity_base_y_10ans, heterogeneity_adjusted_y_10ans)  |>
-  mutate(explanatory = gsub("_quart", "", explanatory))
-
-trend_tests_y_10ans <-      
-  bind_rows(trend_base_y_10ans, trend_adjusted_y_10ans) |>
-  mutate(explanatory = gsub("_quart_med", "", explanatory))
-
-heterogeneity_tests_y_15ans <-                                                  # y_15ans
-  bind_rows(heterogeneity_base_y_15ans, heterogeneity_adjusted_y_15ans)  |>
-  mutate(explanatory = gsub("_quart", "", explanatory))
-
-trend_tests_y_15ans <-      
-  bind_rows(trend_base_y_15ans, trend_adjusted_y_15ans) |>
-  mutate(explanatory = gsub("_quart_med", "", explanatory))
-
-heterogeneity_tests_y_5_10ans <-                                                # y_5_10ans
-  bind_rows(heterogeneity_base_y_5_10ans, heterogeneity_adjusted_y_5_10ans)  |>
-  mutate(explanatory = gsub("_quart", "", explanatory))
-
-trend_tests_y_5_10ans <-      
-  bind_rows(trend_base_y_5_10ans, trend_adjusted_y_5_10ans) |>
-  mutate(explanatory = gsub("_quart_med", "", explanatory))
-
-heterogeneity_tests_y_10_15ans <-                                               # y_10_15ans
-  bind_rows(heterogeneity_base_y_10_15ans, heterogeneity_adjusted_y_10_15ans) |>
-  mutate(explanatory = gsub("_quart", "", explanatory))
-
-trend_tests_y_10_15ans <- 
-  bind_rows(trend_base_y_10_15ans, trend_adjusted_y_10_15ans) |>
-  mutate(explanatory = gsub("_quart_med", "", explanatory))
-
-heterogeneity_tests_y_15_20ans <-                                                  # y_15_20ans
-  bind_rows(heterogeneity_base_y_15_20ans, heterogeneity_adjusted_y_15_20ans) |>
-  mutate(explanatory = gsub("_quart", "", explanatory))
-
-trend_tests_y_15_20ans <- 
-  bind_rows(trend_base_y_15_20ans, trend_adjusted_y_15_20ans) |>
-  mutate(explanatory = gsub("_quart_med", "", explanatory))
-
-
-heterogeneity_tests <- bind_rows(heterogeneity_tests_y_10ans, 
-                                 heterogeneity_tests_y_15ans, 
-                                 heterogeneity_tests_y_5_10ans, 
-                                 heterogeneity_tests_y_10_15ans, 
-                                 heterogeneity_tests_y_15_20ans)
-trend_tests <- bind_rows(trend_tests_y_10ans,
-                         trend_tests_y_15ans, 
-                         trend_tests_y_5_10ans, 
-                         trend_tests_y_10_15ans, 
-                         trend_tests_y_15_20ans)
-
-main_results <- left_join(main_results, heterogeneity_tests, by = c("explanatory", "model", "analysis"))
-main_results <- left_join(main_results, trend_tests, by = c("explanatory", "model", "analysis"))
 
 main_results <- main_results |>
   mutate(
-    p_value_heterogeneity = ifelse(term == "Continuous", NA, p_value_heterogeneity), 
-    p_value_trend = ifelse(term == "Continuous", NA, p_value_trend), 
-    p_value_heterogeneity = ifelse(p_value_heterogeneity < 0.01, "<0.01", 
-                                   number(p_value_heterogeneity, accuracy = 0.01, decimal.mark = ".")), 
-    p_value_trend = ifelse(p_value_trend < 0.01, "<0.01", number(p_value_trend, accuracy = 0.01, decimal.mark = ".")), 
     protein_group = case_when(str_detect(explanatory, 'proteomic_immun_res') ~ "Immune response", 
                               str_detect(explanatory, 'proteomic_metabolism') ~ "Metabolism", 
                               str_detect(explanatory, 'proteomic_neuro_explo') ~ "Neuro-exploratory", 
@@ -2311,33 +909,11 @@ results_proteomic_ALS_occurrence_y_to_als$logistic_fixed_horizon$proteome_wide <
                 list(main_results = main_results)
 
 
-rm(model1_sd_y_10ans, model1_quart_y_10ans, model2_sd_y_10ans, model2_quart_y_10ans, 
-   model1_sd_y_15ans, model1_quart_y_15ans, model2_sd_y_15ans, model2_quart_y_15ans, 
-   model1_sd_y_5_10ans, model1_quart_y_5_10ans, model2_sd_y_5_10ans, model2_quart_y_5_10ans, 
-   model1_sd_y_10_15ans, model1_quart_y_10_15ans, model2_sd_y_10_15ans, model2_quart_y_10_15ans, 
-   model1_sd_y_15_20ans, model1_quart_y_15_20ans, model2_sd_y_15_20ans, model2_quart_y_15_20ans, 
-   
-   heterogeneity_base_y_10ans, heterogeneity_adjusted_y_10ans, 
-   trend_base_y_10ans, trend_adjusted_y_10ans, 
-   heterogeneity_tests_y_10ans, trend_tests_y_10ans, 
-   
-   heterogeneity_base_y_15ans, heterogeneity_adjusted_y_15ans, 
-   trend_base_y_15ans, trend_adjusted_y_15ans, 
-   heterogeneity_tests_y_15ans, trend_tests_y_15ans,
-   
-   heterogeneity_base_y_5_10ans, heterogeneity_adjusted_y_5_10ans, 
-   trend_base_y_5_10ans, trend_adjusted_y_5_10ans, 
-   heterogeneity_tests_y_5_10ans, trend_tests_y_5_10ans, 
-   
-   heterogeneity_base_y_10_15ans, heterogeneity_adjusted_y_10_15ans, 
-   trend_base_y_10_15ans, trend_adjusted_y_10_15ans, 
-   heterogeneity_tests_y_10_15ans, trend_tests_y_10_15ans, 
-   
-   heterogeneity_base_y_15_20ans, heterogeneity_adjusted_y_15_20ans, 
-   trend_base_y_15_20ans, trend_adjusted_y_15_20ans, 
-   heterogeneity_tests_y_15_20ans, trend_tests_y_15_20ans, 
-   
-   heterogeneity_tests, trend_tests, 
+rm(model1_sd_y_10ans, model2_sd_y_10ans, 
+   model1_sd_y_15ans, model2_sd_y_15ans, 
+   model1_sd_y_5_10ans, model2_sd_y_5_10ans, 
+   model1_sd_y_10_15ans, model2_sd_y_10_15ans, 
+   model1_sd_y_15_20ans, model2_sd_y_15_20ans, 
    main_results)
 
 
@@ -2396,106 +972,6 @@ results_proteomic_ALS_occurrence_y_to_als$logistic_fixed_horizon$proteome_wide$p
   padding(padding.top = 0, padding.bottom = 0, part = "all")
 
 
-
-
-#### Table proteomic - als occurence - base and adjusted quart ----
-extra_rows <- 
-  results_proteomic_ALS_occurrence_y_to_als$logistic_fixed_horizon$proteome_wide$main_results |>
-  filter(model %in% c("base", "adjusted") &                                     # select only quartile results
-           term != "Continuous" & 
-           analysis %in% c("main_y_10ans", "main_y_15ans", "main_y_5_10ans", "main_y_10_15ans", "main_y_15_20ans")) |>           
-  group_by(explanatory) |>                                                      # select explanatory vars with at least one quartile significant 
-  filter(any(p_value_raw < 0.05, na.rm = TRUE)) |>  
-  distinct(protein_group, explanatory, model) |> 
-  mutate(
-    quartiles = "Quartile 1",
-    "OR_main_y_10ans" = '-', "95% CI_main_y_10ans" = '-', "p_value_main_y_10ans" = '', "p_value_heterogeneity_main_y_10ans" = '', "p_value_trend_main_y_10ans" = '',
-    "OR_main_y_15ans" = '-', "95% CI_main_y_15ans" = '-', "p_value_main_y_15ans" = '', "p_value_heterogeneity_main_y_15ans" = '', "p_value_trend_main_y_15ans" = '',
-    "OR_main_y_5_10ans" = '-', "95% CI_main_y_5_10ans" = '-', "p_value_main_y_5_10ans" = '', "p_value_heterogeneity_main_y_5_10ans" = '', "p_value_trend_main_y_5_10ans" = '',
-    "OR_main_y_10_15ans" = '-', "95% CI_main_y_10_15ans" = '-', "p_value_main_y_10_15ans" = '', "p_value_heterogeneity_main_y_10_15ans" = '', "p_value_trend_main_y_10_15ans" = '',
-    "OR_main_y_15_20ans" = '-', "95% CI_main_y_15_20ans" = '-', "p_value_main_y_15_20ans" = '', "p_value_heterogeneity_main_y_15_20ans" = '', "p_value_trend_main_y_15_20ans" = '')
-
-results_proteomic_ALS_occurrence_y_to_als$logistic_fixed_horizon$proteome_wide$proteomic_quart_ALS_table <- 
-  results_proteomic_ALS_occurrence_y_to_als$logistic_fixed_horizon$proteome_wide$main_results |>
-  filter(model %in% c("base", "adjusted") &                                     # select quartile results
-           term != "Continuous" & 
-           analysis %in% c("main_y_10ans", "main_y_15ans", "main_y_5_10ans", "main_y_10_15ans", "main_y_15_20ans")) |>          
-  group_by(explanatory) |>                                                      # select explanatory var s with at least one quartile significant 
-  filter(any(p_value_raw < 0.05, na.rm = TRUE)) |>  
-  ungroup() |>
-  select(model, protein_group, explanatory, analysis, term, OR, "95% CI", "p_value", "p_value_heterogeneity", "p_value_trend") |>
-  pivot_wider(names_from = "analysis", values_from = c("OR", "95% CI", "p_value", "p_value_heterogeneity", "p_value_trend")) |>
-  select(protein_group, explanatory, model, quartiles = term, contains("main_y_10ans"), contains("main_y_15ans"), contains("main_y_5_10ans"), contains("main_y_10_15ans"), contains("main_y_15_20ans")) 
-
-
-results_proteomic_ALS_occurrence_y_to_als$logistic_fixed_horizon$proteome_wide$proteomic_quart_ALS_table <- 
-  results_proteomic_ALS_occurrence_y_to_als$logistic_fixed_horizon$proteome_wide$proteomic_quart_ALS_table |>
-  mutate_if(is.numeric, as.character) |>
-  bind_rows(extra_rows) |>
-  group_by(explanatory) |>
-  mutate(p_value_heterogeneity_main_y_10ans = ifelse(quartiles == 'Quartile 1', p_value_heterogeneity_main_y_10ans[quartiles == 'Quartile 2'], ''), 
-         p_value_trend_main_y_10ans = ifelse(quartiles == 'Quartile 1', p_value_trend_main_y_10ans[quartiles == 'Quartile 2'], ''), 
-         
-         p_value_heterogeneity_main_y_15ans = ifelse(quartiles == 'Quartile 1', p_value_heterogeneity_main_y_15ans[quartiles == 'Quartile 2'], ''), 
-         p_value_trend_main_y_15ans = ifelse(quartiles == 'Quartile 1', p_value_trend_main_y_15ans[quartiles == 'Quartile 2'], ''), 
-         
-         p_value_heterogeneity_main_y_5_10ans = ifelse(quartiles == 'Quartile 1', p_value_heterogeneity_main_y_5_10ans[quartiles == 'Quartile 2'], ''), 
-         p_value_trend_main_y_5_10ans = ifelse(quartiles == 'Quartile 1', p_value_trend_main_y_5_10ans[quartiles == 'Quartile 2'], ''), 
-         
-         p_value_heterogeneity_main_y_10_15ans = ifelse(quartiles == 'Quartile 1', p_value_heterogeneity_main_y_10_15ans[quartiles == 'Quartile 2'], ''), 
-         p_value_trend_main_y_10_15ans = ifelse(quartiles == 'Quartile 1', p_value_trend_main_y_10_15ans[quartiles == 'Quartile 2'], ''),  
-         
-         p_value_heterogeneity_main_y_15_20ans = ifelse(quartiles == 'Quartile 1', p_value_heterogeneity_main_y_15_20ans[quartiles == 'Quartile 2'], ''), 
-         p_value_trend_main_y_15_20ans = ifelse(quartiles == 'Quartile 1', p_value_trend_main_y_15_20ans[quartiles == 'Quartile 2'], ''), 
-         model = fct_recode(model, "Base model" = "base", "Adjusted model" = "adjusted"), 
-         model = fct_relevel(model, "Base model", "Adjusted model")) |>
-  ungroup() |>
-  rename(" OR" = "OR_main_y_10ans", " 95% CI" = "95% CI_main_y_10ans", " p-value" = "p_value_main_y_10ans", " Heterogeneity test" = "p_value_heterogeneity_main_y_10ans",  " Trend test" = "p_value_trend_main_y_10ans",
-         "  OR" = "OR_main_y_15ans", "  95% CI" = "95% CI_main_y_15ans", "  p-value" = "p_value_main_y_15ans", "  Heterogeneity test" = "p_value_heterogeneity_main_y_15ans",  "  Trend test" = "p_value_trend_main_y_15ans",
-         "OR" = "OR_main_y_5_10ans", "95% CI" = "95% CI_main_y_5_10ans", "p-value" = "p_value_main_y_5_10ans", "Heterogeneity test" = "p_value_heterogeneity_main_y_5_10ans",  "Trend test" = "p_value_trend_main_y_5_10ans",
-         "OR " = "OR_main_y_10_15ans", "95% CI " = "95% CI_main_y_10_15ans", "p-value " = "p_value_main_y_10_15ans", "Heterogeneity test " = "p_value_heterogeneity_main_y_10_15ans",  "Trend test " = "p_value_trend_main_y_10_15ans",
-         " OR " = "OR_main_y_15_20ans", " 95% CI " = "95% CI_main_y_15_20ans", " p-value " = "p_value_main_y_15_20ans", " Heterogeneity test " = "p_value_heterogeneity_main_y_15_20ans",  " Trend test " = "p_value_trend_main_y_15_20ans") |>
-  arrange(protein_group, explanatory, model, quartiles) |>
-  flextable() |>
-  add_footer_lines(
-    "1All models are adjusted on birth year and sex. Adjusted models further account for smoking and body mass index. 
-    2Estimated risk of ALS associated with a one standard deviation increase in pre-disease plasma concentration of proteins.
-    3CI: Confidence interval.
-    4Heterogeneity tests in outcome value across protein quartiles, adjusted on sex and birth year. 
-    5Trend tests using continuous variables whose values corresponded to the quartile specific median protein levels, adjusted on sex and birth year. 
-    6Heterogeneity tests in outcome value across POP quartiles, adjusted on sex and birth year, smoking and body mass index.
-    7Trend tests using continuous variables whose values corresponded to the quartile specific median protein levels, adjusted on sex and birth year, smoking and body mass index.") |>
-  add_header(
-    "explanatory" = "Pre-disease plasma proteins", 
-    "protein_group" = "Protein group", 
-    "model" = "Models", 
-    "quartiles" = "Quartiles",
-    " OR" = "ALS diagnosis within 10 years", " 95% CI" = "ALS diagnosis within 10 years", " p-value" = "ALS diagnosis within 10 years",  " Heterogeneity test" = "ALS diagnosis within 10 years", " Trend test" = "ALS diagnosis within 10 years", 
-    "  OR" = "ALS diagnosis within 15 years", "  95% CI" = "ALS diagnosis within 15 years", "  p-value" = "ALS diagnosis within 15 years",  "  Heterogeneity test" = "ALS diagnosis within 15 years", "  Trend test" = "ALS diagnosis within 15 years", 
-    "OR" = "ALS diagnosis within 5 to 10 years", "95% CI" = "ALS diagnosis within 5 to 10 years", "p-value" = "ALS diagnosis within 5 to 10 years",  "Heterogeneity test" = "ALS diagnosis within 5 to 10 years", "Trend test" = "ALS diagnosis within 5 to 10 years", 
-    "OR " = "ALS diagnosis within 10 to 15 years", "95% CI " = "ALS diagnosis within 10 to 15 years", "p-value " = "ALS diagnosis within 10 to 15 years", "Heterogeneity test " = "ALS diagnosis within 10 to 15 years",   "Trend test " = "ALS diagnosis within 10 to 15 years", 
-    " OR " = "ALS diagnosis within 15 to 20 years", " 95% CI " = "ALS diagnosis within 15 to 20 years", " p-value " = "ALS diagnosis within 15 to 20 years", " Heterogeneity test " = "ALS diagnosis within 15 to 20 years",   " Trend test " = "ALS diagnosis within 15 to 20 years") |>
-  theme_vanilla() |>
-  merge_h(part = "header") |>
-  align(align = "center", part = "all") |>
-  merge_v(j = "protein_group") |>
-  bold(j = "protein_group", part = "body") |>
-  align(j = "protein_group", align = "left", part = "all") |> 
-  merge_at(j = "protein_group", part = "header") |>
-  merge_v(j = "explanatory") |>
-  bold(j = "explanatory", part = "body") |>
-  align(j = "explanatory", align = "left", part = "all") |> 
-  merge_at(j = "explanatory", part = "header") |>
-  merge_v(j = "model") |>
-  bold(j = "model", part = "body") |>
-  align(j = "model", align = "left", part = "all") |> 
-  merge_at(j = "model", part = "header") |>
-  merge_at(j = "quartiles", part = "header") |>
-  flextable::font(fontname = "Calibri", part = "all") |> 
-  fontsize(size = 10, part = "all") |>
-  padding(padding.top = 0, padding.bottom = 0, part = "all")
-
-rm(extra_rows)
 
 
 #### Figure proteomic - als occurence - base sd 10 y----

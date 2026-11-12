@@ -553,7 +553,7 @@ print(table_1, target = "~/Documents/POP_ALS_2025_02_03/2_output/4.Article_prote
 
 ggsave(
   "~/Documents/POP_ALS_2025_02_03/2_output/4.Article_proteomics_ALS_occurence/figure_1.tiff",
-  figure_1,
+  figure_1$standard,
   height = 10,
   width = 13, 
   units = "in")
@@ -561,8 +561,8 @@ ggsave(
 ggsave(
   "~/Documents/POP_ALS_2025_02_03/2_output/4.Article_proteomics_ALS_occurence/figure_2.tiff",
   figure_2$standard,
-  height = 8,
-  width = 10, 
+  height = 7,
+  width = 8,
   units = "in")
 
 ggsave(
@@ -572,7 +572,7 @@ ggsave(
   width = 10, 
   units = "in")
 
-table_S1 <- read_docx() |> body_add_flextable(table_S1)
+table_S1 <- read_docx() |> body_add_flextable(table_S1$standard)
 print(table_S1, target = "~/Documents/POP_ALS_2025_02_03/2_output/4.Article_proteomics_ALS_occurence/table_S1.docx")
 
 table_S2 <- read_docx() |> body_add_flextable(table_S2)
@@ -594,7 +594,9 @@ ggsave(
 ggsave(
   "~/Documents/POP_ALS_2025_02_03/2_output/4.Article_proteomics_ALS_occurence/figure_S2.tiff",
   figure_S2,
-  height = 7,
-  width = 8,
+  height = 8,
+  width = 10, 
   units = "in")
+
+
 
