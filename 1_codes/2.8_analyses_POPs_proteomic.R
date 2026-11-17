@@ -818,3 +818,81 @@ mediation_summary <- mediation_results |>
   select(exposure, protein, a, b, NDE, NIE, TE, prop_med)
 
 mediation_summary |> View()
+
+
+
+
+## test en copullutant  ----
+library(mgcv)
+
+other_pops <- setdiff(POPs_group_sd, "PCB_4_sd")   # même jeu que dans vos copolluants
+cov_adj    <- "smoking_2cat_i + bmi"
+
+# a) clogit copolluants, échelle log-SD (celle de la médiation)
+f_clogit <- as.formula(paste("als ~", paste(other_pops, collapse = " + "),
+                             "+ fS_Kol + marital_status_2cat_i + education_i +", cov_adj, "+ strata(match)"))
+clogit(f_clogit, data = bdd_danish) |>
+  broom::tidy(exponentiate = TRUE, conf.int = TRUE) |>
+  filter(term %in% other_pops)
+
+# b) GAM linéaire comme dans le papier, mais sur log-SD (à comparer avec l'échelle brute)
+f_gam <- as.formula(paste("als ~", paste0("s(", other_pops, ")", collapse = " + "),
+                          "+ birth_year + sex + fS_Kol + marital_status_2cat_i + education_i +", cov_adj))
+summary(mgcv::gam(f_gam, data = bdd_danish, family = binomial, method = "REML"))$s.table
+
+# c) même GAM terme linéaire par POP (EDF = 1 → équivalent à un glm)
+f_glm <- as.formula(paste("als ~", paste(other_pops, collapse = " + "),
+                          "+ birth_year + sex + fS_Kol + marital_status_2cat_i + education_i + ", cov_adj))
+glm(f_glm, data = bdd_danish, family = binomial) |>
+  broom::tidy(exponentiate = TRUE, conf.int = TRUE) |>
+  filter(term %in% other_pops)
+
+
+library(car)
+
+# 1. Corrélations entre POPs (échelle log-SD)
+bdd_danish |>
+  select(all_of(other_pops)) |>
+  cor() |>
+  round(2)
+
+# 2. VIF du modèle copolluants
+car::vif(glm(f_glm, data = bdd_danish, family = binomial))[other_pops]
+
+# 3. HCB seul vs copolluants, en log-SD (clogit)
+clogit(als ~ OCP_HCB_sd + smoking_2cat_i + bmi + fS_Kol +
+         marital_status_2cat_i + education_i + strata(match), data = bdd_danish) |>
+  broom::tidy(exponentiate = TRUE, conf.int = TRUE) |>
+  filter(term == "OCP_HCB_sd")
+
+# 4. GAM corrigé
+mgcv::gam(f_gam, data = bdd_danish, family = binomial, method = "REML") |>
+  summary() |> pluck("s.table")
+
+
+## Tester l'echelle brute ----
+raw_pops <- str_remove(other_pops, "_sd$")     # noms des variables brutes
+
+bdd_raw <- bdd_danish |>
+  mutate(across(all_of(raw_pops), \(x) as.numeric(scale(x)), .names = "{.col}_rawsd"))
+
+# a) HCB brut, univarié, clogit
+clogit(als ~ OCP_HCB_rawsd + smoking_2cat_i + bmi + fS_Kol +
+         marital_status_2cat_i + education_i + strata(match), data = bdd_raw) |>
+  broom::tidy(exponentiate = TRUE, conf.int = TRUE) |> filter(term == "OCP_HCB_rawsd")
+
+# b) copolluants brut, clogit
+f_raw <- as.formula(paste("als ~", paste0(raw_pops, "_rawsd", collapse = " + "),
+                          "+ smoking_2cat_i + bmi + fS_Kol + marital_status_2cat_i + education_i + strata(match)"))
+clogit(f_raw, data = bdd_raw) |>
+  broom::tidy(exponentiate = TRUE, conf.int = TRUE) |> filter(str_detect(term, "_rawsd"))
+
+# c) robustesse : HCB brut en retirant les 10 valeurs les plus hautes (cas ou témoins)
+bdd_raw |>
+  filter(OCP_HCB < sort(OCP_HCB, decreasing = TRUE)[10]) |>
+  clogit(als ~ OCP_HCB_rawsd + smoking_2cat_i + bmi + fS_Kol +
+           marital_status_2cat_i + education_i + strata(match), data = _) |>
+  broom::tidy(exponentiate = TRUE, conf.int = TRUE) |> filter(term == "OCP_HCB_rawsd")
+
+# d) VIF
+car::vif(glm(f_glm, data = bdd_danish, family = binomial))
