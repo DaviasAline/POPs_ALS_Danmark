@@ -306,7 +306,7 @@ figs_sex <- map(suffixes, \(sfx)
                 map(set_names(names(models_lab)), \(m)
                     volcano(filter(res, model == m, analysis %in% paste0(c("sensi_7_female", "sensi_7_male"), sfx)),
                             paste(str_to_title(m), "logistic models"))))
-rm(volcano, or_max, p_max, models_lab, with_outlier, std_analyses)              # [rm] fin des volcano plots
+rm(models_lab, with_outlier, std_analyses)              
 
 
 ## Figures : forest plot (femmes vs hommes, modèle ajusté) ----
@@ -332,7 +332,7 @@ forest_sex <- function(sfx = "") {
 forest_sex_main    <- forest_sex()
 forest_sex_outlier <- forest_sex("_outlier")
 
-rm(forest_sex, res)                                                                  
+                                                           
 
 
 
@@ -1593,48 +1593,16 @@ table_S1 <- map(suffixes, \(sfx)
                                            "Estimated risk of ALS associated with a one standard deviation increase in pre-disease plasma concentration of proteins.",
                                            "CI: Confidence interval.")))
 
-## Table S2 - Sensibilité : fenêtres fixes de temps avant diagnostic ----
-# Les fenêtres 5-10 / 10-15 / 15-20 ans viennent de l'objet results_proteomic_ALS_occurrence_y_to_als (autre pipeline).
-# Ses colonnes n'ont pas les mêmes types que main_results (ex. lower_CI en texte) : on n'en garde que les
-# colonnes utiles à la table, converties au bon type, avant d'empiler les deux sources.
+
+## Table S2 - Sensibilité stratifiée sur le sexe ----
 S2_groups <- c(
-  main            = sprintf("Main analyses\nAll cases and controls (N=%d)", n_analysis[["main"]]),
-  main_y_5_10ans  = "Sensitivity analyses\nCases diagnosed within 5 to 10 years (27 cases - 471 other participants)",    # N repris de l'ancien code
-  main_y_10_15ans = "Sensitivity analyses\nCases diagnosed within 10 to 15 years (54 cases - 444 other participants)",
-  main_y_15_20ans = "Sensitivity analyses\nCases diagnosed within 15 to 20 years (57 cases - 441 other participants)")
-
-S2_cols <- c("analysis", "protein_group", "explanatory", "OR", "95% CI", "p_value", "p_value_raw", "OR_raw")
-
-S2_data <- bind_rows(
-  get_res("main") |>
-    select(all_of(S2_cols)),
-  results_proteomic_ALS_occurrence_y_to_als$logistic_fixed_horizon$proteome_wide$main_results |>
-    filter(term == "Continuous", model == "adjusted", analysis %in% names(S2_groups)) |>
-    mutate(OR_raw      = as.numeric(OR_raw),                                    # (corrigé : OR_raw non arrondi, utilisé pour positionner les points de la figure S1)
-           p_value_raw = as.numeric(p_value_raw),
-           across(c(OR, `95% CI`, p_value), as.character),
-           explanatory = str_remove(explanatory, "_log10$")) |>                 # même nom que les EV de main_results
-    select(all_of(S2_cols)))
-
-table_S2 <- make_table_S(
-  S2_data, groups = S2_groups,
-  top_notes = c(main = "1", main_y_5_10ans = "2", main_y_10_15ans = "2", main_y_15_20ans = "2"),
-  or_note = "3", ci_note = "4",
-  footer = c("Models are matched on birth year and sex, and adjusted for smoking and body mass index.",
-             "Models are adjusted on birth year, sex, smoking and body mass index.",
-             "Estimated risk of ALS associated with a one standard deviation increase in pre-disease plasma concentration of proteins.",
-             "CI: Confidence interval."))
-
-
-## Table S3 - Sensibilité stratifiée sur le sexe ----
-S3_groups <- c(
   main           = sprintf("Main analyses\nAll cases and controls (N=%d)", n_analysis[["main"]]),
   sensi_7_male   = sprintf("Sensitivity analyses\nFiltered to males (N=%d)", n_analysis[["sensi_7_male"]]),
   sensi_7_female = sprintf("Sensitivity analyses\nFiltered to females (N=%d)", n_analysis[["sensi_7_female"]]))
 
-table_S3 <- map(suffixes, \(sfx)
-                make_table_S(get_res(names(S3_groups), sfx),
-                             groups    = S3_groups,
+table_S2 <- map(suffixes, \(sfx)
+                make_table_S(get_res(names(S2_groups), sfx),
+                             groups    = S2_groups,
                              top_notes = c(main = "1", sensi_7_male = "2", sensi_7_female = "2"),
                              or_note   = "3", ci_note = "4",
                              footer    = c("Models are matched on birth year and sex, and adjusted for smoking and body mass index.",
@@ -1643,7 +1611,8 @@ table_S3 <- map(suffixes, \(sfx)
                                            "CI: Confidence interval.")))
 
 
-## Table S4 - Analyses de la table S1 avant / après retrait des outliers ----
+
+## Table S3 - Analyses de la table S1 avant / après retrait des outliers ----
 # pairs : tibble(ref, alt, label) ; ref / alt = codes d'analyses de main_results, label = groupe de lignes
 # Un (prédicteur, paire) est retenu si :
 #  - le sens de l'OR change (OR de part et d'autre de 1), seulement si p < 0.05 dans au moins l'une des 2 analyses
@@ -1726,17 +1695,51 @@ footer_common <- c("Estimated risk of ALS associated with a one standard deviati
 footer_change <- "Only major changes are shown: OR direction reversed (OR on the other side of 1, with p<0.05 in at least one of the two analyses) and/or change in statistical significance (p<0.05). Additional sets excluded: matched sets (cases and their controls) removed for the marker in the right-hand analysis compared with the left-hand one."
 
 
-S4_labels <- c(main      = "All cases and controls",
+S3_labels <- c(main      = "All cases and controls",
                sensi_2   = "Years to diagnosis < 5",
                sensi_3_4 = sprintf("Years to diagnosis between 5 and %s", cut_years),
                sensi_3_5 = sprintf("Years to diagnosis > %s", cut_years))
-S4_pairs <- tibble(ref = names(S4_labels), alt = paste0(names(S4_labels), "_outlier"), label = unname(S4_labels))
+S3_pairs <- tibble(ref = names(S3_labels), alt = paste0(names(S3_labels), "_outlier"), label = unname(S3_labels))
 
-table_S4 <- make_table_diff(
-  S4_pairs, group_title = "Analysis", ref_title = "All data", alt_title = "Outliers excluded",
+table_S3 <- make_table_diff(
+  S3_pairs, group_title = "Analysis", ref_title = "All data", alt_title = "Outliers excluded",
   footer = c(sprintf("All models are matched on birth year and sex, and adjusted for smoking and body mass index. Outliers excluded: for each marker, matched sets (cases and their controls) with at least one participant beyond %s SD from the mean were removed.", outlier_k),
              footer_common, footer_change))
 rm(header)
+
+
+## Table S4 - Sensibilité : fenêtres fixes de temps avant diagnostic ----
+# Les fenêtres 5-10 / 10-15 / 15-20 ans viennent de l'objet results_proteomic_ALS_occurrence_y_to_als (autre pipeline).
+# Ses colonnes n'ont pas les mêmes types que main_results (ex. lower_CI en texte) : on n'en garde que les
+# colonnes utiles à la table, converties au bon type, avant d'empiler les deux sources.
+S4_groups <- c(
+  main            = sprintf("Main analyses\nAll cases and controls (N=%d)", n_analysis[["main"]]),
+  main_y_5_10ans  = "Sensitivity analyses\nCases diagnosed within 5 to 10 years (27 cases - 471 other participants)",    # N repris de l'ancien code
+  main_y_10_15ans = "Sensitivity analyses\nCases diagnosed within 10 to 15 years (54 cases - 444 other participants)",
+  main_y_15_20ans = "Sensitivity analyses\nCases diagnosed within 15 to 20 years (57 cases - 441 other participants)")
+
+S4_cols <- c("analysis", "protein_group", "explanatory", "OR", "95% CI", "p_value", "p_value_raw", "OR_raw")
+
+S4_data <- bind_rows(
+  get_res("main") |>
+    select(all_of(S4_cols)),
+  results_proteomic_ALS_occurrence_y_to_als$logistic_fixed_horizon$proteome_wide$main_results |>
+    filter(term == "Continuous", model == "adjusted", analysis %in% names(S4_groups)) |>
+    mutate(OR_raw      = as.numeric(OR_raw),                                    # (corrigé : OR_raw non arrondi, utilisé pour positionner les points de la figure S1)
+           p_value_raw = as.numeric(p_value_raw),
+           across(c(OR, `95% CI`, p_value), as.character),
+           explanatory = str_remove(explanatory, "_log10$")) |>                 # même nom que les EV de main_results
+    select(all_of(S4_cols)))
+
+table_S4 <- make_table_S(
+  S4_data, groups = S4_groups,
+  top_notes = c(main = "1", main_y_5_10ans = "2", main_y_10_15ans = "2", main_y_15_20ans = "2"),
+  or_note = "3", ci_note = "4",
+  footer = c("Models are matched on birth year and sex, and adjusted for smoking and body mass index.",
+             "Models are adjusted on birth year, sex, smoking and body mass index.",
+             "Estimated risk of ALS associated with a one standard deviation increase in pre-disease plasma concentration of proteins.",
+             "CI: Confidence interval."))
+
 
 ## Table S5 - ALS risk score ----
 table_S5 <- ALS_score_complex$table
@@ -1760,22 +1763,49 @@ table_ev_norm <- map(suffixes, \(sfx)
 all_sets_plots <- map(plots_list, "all_sets") 
 
 
-## Figure S1 Analyse principale + fenêtres fixes de temps avant diagnostic (mêmes données que la table S2) ----
+## Figure S1 - Forest plot stratifié sur le sexe ----
+volcano_sex <- function(sex, sfx, title, legend = FALSE) {
+  d_sex <- filter(res, model == "adjusted", analysis %in% paste0(c("sensi_7_male", "sensi_7_female"), sfx))
+  xlim  <- range(d_sex$OR_raw, na.rm = TRUE) * c(0.9, 1.1)                          # axes resserrés sur les données des deux sexes
+  ymax  <- ceiling(max(-log10(d_sex$p_value_raw), na.rm = TRUE) * 2) / 2 + 0.25
+  volcano(filter(d_sex, analysis == paste0("sensi_7_", sex, sfx)), title) +
+    scale_x_continuous(limits = xlim,                                               # OR en échelle linéaire
+                       breaks = seq(0.5, 3, by = 0.5)) +
+    scale_y_continuous(limits = c(0, ymax), breaks = seq(0, ceiling(ymax), by = 0.5)) +
+    labs(title = title, subtitle = NULL) +
+    theme(legend.position = if (legend) "bottom" else "none",                      # légende couleur seulement sous le panneau b
+          plot.title = element_text(face = "bold", size = 14),
+          plot.title.position = "plot")
+}
+
+figure_S1 <- map(suffixes, \(sfx) {
+  p_males   <- volcano_sex("male",   sfx, "a) Males")                              # en haut à gauche
+  p_females <- volcano_sex("female", sfx, "b) Females", legend = TRUE)             # en bas à gauche, avec la légende rouge/bleu/gris
+  p_forest  <- (if (sfx == "") forest_sex_main else forest_sex_outlier) +          # pleine hauteur à droite
+    labs(title = "c)") +
+    theme(legend.position = "bottom",
+          plot.title = element_text(face = "bold", size = 14),
+          plot.title.position = "plot")
+  
+  patchwork::wrap_plots(A = p_males, B = p_females, C = p_forest,
+                        design = "AC\nBC", widths = c(1, 0.9))
+})
+
+rm(volcano, volcano_sex, or_max, p_max, forest_sex, res)       
+
+
+## Figure S2 Analyse principale + fenêtres fixes de temps avant diagnostic (mêmes données que la table S4) ----
 strip_lab_win <- function(title, n_cases, n_controls) {                         # N des fenêtres : repris de l'ancien code
   sprintf("<b>%s</b><br><span style='font-size:9pt; color:grey40;'>Logistic regressions (%d cases - %d other participants)<br>Adjusted on birth year, sex, BMI and smoking status</span>",
           title, n_cases, n_controls)
 }
-figS1_labels <- c(
+figS2_labels <- c(
   main            = strip_lab("All cases and controls", n_analysis[["main"]]),
   main_y_5_10ans  = strip_lab_win("Cases diagnosed within 5 to 10 years", 27, 471),
   main_y_10_15ans = strip_lab_win("Cases diagnosed within 10 to 15 years", 54, 444),
   main_y_15_20ans = strip_lab_win("Cases diagnosed within 15 to 20 years", 57, 441))
 
-figure_S1 <- volcano_facets(S2_data, figS1_labels)
-
-
-## Figure S2 - Forest plot stratifié sur le sexe (défini dans le script de figures) ----
-figure_S2 <- list(standard = forest_sex_main, outlier = forest_sex_outlier)
+figure_S2 <- volcano_facets(S4_data, figS2_labels)
 
 
 ## Figure S3 Time-varying effects ----
@@ -1867,7 +1897,7 @@ results_proteomic_ALS_occurrence <- list(
     time_varying_effects  = tv_outputs),                                                 
   publication = list(
     table_1        = table_1, 
-    figure_1       = figure_1,                                                  # $standard / $outlier
+    figure_1       = figure_1,                                                 
     figure_2       = figure_2,
     figure_3_opt1  = figure_3_opt1, 
     figure_3_opt2  = figure_3_opt2, 
@@ -1945,15 +1975,15 @@ ggsave(
 ggsave(
   "~/Documents/POP_ALS_2025_02_03/2_output/4.Article_proteomics_ALS_occurence/figure_S1.tiff",
   results_proteomic_ALS_occurrence$publication$figure_S1,
-  height = 10,
-  width = 13, 
+  height = 8,
+  width = 12, 
   units = "in")
 
 ggsave(
   "~/Documents/POP_ALS_2025_02_03/2_output/4.Article_proteomics_ALS_occurence/figure_S2.tiff",
-  results_proteomic_ALS_occurrence$publication$figure_S2,
-  height = 8,
-  width = 8, 
+  results_proteomic_ALS_occurrence$publication$figure_S2, 
+  height = 10,
+  width = 13, 
   units = "in")
 
 ggsave(

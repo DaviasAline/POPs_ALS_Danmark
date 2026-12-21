@@ -36,7 +36,6 @@ results_proteomic_ALS_occurrence_SL <- readRDS("~/Documents/POP_ALS_2025_02_03/2
 results_proteomic_ALS_occurrence_tidymodels <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.6.3_results_proteomic_ALS_occurrence_tidymodels.rds")
 results_proteomic_ALS_occurrence_y_to_als <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.6.4_results_proteomic_ALS_occurrence_y_to_als.rds") 
 results_proteomic_ALS_survival <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.7_results_proteomic_ALS_survival.rds")
-results_POPs_proteomic <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.8_results_POPs_proteomic.rds")
 ```
 
 ```{r setup}
@@ -4356,97 +4355,124 @@ results_proteomic_ALS_occurrence_y_to_als$linear_all$machine_learning$f_glmnet_r
 
 To do after discussing with Marc
 
+## Paper
 
-## Paper 
-### Table 1. 
+### Table 1.
+
 Subject characteristics of a nested case-control study within the Danish Diet, Cancer and Health study cohort (sample size: 498).
+
 ```{r}
 results_proteomic_ALS_occurrence_new$publication$table_1
 ```
 
-### Figure 1. 
-Association between pre-diagnostic protein levels and amyotrophic lateral sclerosis (ALS) risk overall and across time-to-diagnosis windows in a nested case-control study within the Danish Diet, Cancer and Health study cohort (conditional logistic regressions). P-values depending on ORs (dots) are shown for one standard deviation increase of NPX protein level or a one standard deviation increase in log10 fold-change of EV biomarkers. Horizontal dotted line indicates the 0.05 threshold for significance. All models are matched for sex and birth year and adjusted for smoking and body mass index. 
+### Figure 1.
+
+Association between pre-diagnostic protein levels and amyotrophic lateral sclerosis (ALS) risk overall and across time-to-diagnosis windows in a nested case-control study within the Danish Diet, Cancer and Health study cohort (conditional logistic regressions). P-values depending on ORs (dots) are shown for one standard deviation increase of NPX protein level or a one standard deviation increase in log10 fold-change of EV biomarkers. Horizontal dotted line indicates the 0.05 threshold for significance. All models are matched for sex and birth year and adjusted for smoking and body mass index.
+
 ```{r, fig.height=8}
 results_proteomic_ALS_occurrence_new$publication$figure_1$standard
 ```
 
-### Figure 2. 
+### Figure 2.
+
 Predictive performance and feature selection of machine learning algorithms for pre-diagnostic ALS risk prediction. (a) Comparison of mean area under the receiver operating characteristic curve (AUC) across five machine learning algorithms evaluated via 10-fold cross-validation. (b) ROC curve for the best-performing model (Penalized Logistic Regression, mean AUC = 0.607). (c) Top 50 features selected by the penalized logistic regression model out of 88 total selected proteins, ranked by coefficient magnitude. Red bars indicate proteins associated with an increased risk of ALS, whereas blue bars represent proteins associated with a decreased risk.
+
 ```{r, fig.height=12}
 results_proteomic_ALS_occurrence_new$publication$figure_2
 ```
 
-### Figure 3. 
+### Figure 3.
+
 Difference in the ALS risk score (based on machine learning) between each case and the mean of its matched controls according to time to ALS diagnosis (Locally Estimated Scatterplot smoother with 95% confidence interval).
+
 ```{r}
 results_proteomic_ALS_occurrence_new$publication$figure_3_opt2
 ```
 
-### Supplementary Table S1. 
-Associations between pre-diagnostic plasma protein or extracellular vesicle (EV) biomarker levels and amyotrophic lateral sclerosis (ALS) risk overall and across time-to-diagnosis windows in a nested case-control study within the Danish Diet, Cancer and Health study cohort (conditional logistic regressions, filtered to associations with a p-value≤0.05). 
+### Supplementary Table S1.
+
+Associations between pre-diagnostic plasma protein or extracellular vesicle (EV) biomarker levels and amyotrophic lateral sclerosis (ALS) risk overall and across time-to-diagnosis windows in a nested case-control study within the Danish Diet, Cancer and Health study cohort (conditional logistic regressions, filtered to associations with a p-value≤0.05).
+
 ```{r}
 #| column: screen-inset-right
 results_proteomic_ALS_occurrence_new$publication$table_S1$standard
 ```
 
-### Supplementary Table S2. 
-Associations between pre-diagnostic plasma protein or extracellular vesicle (EV) biomarker levels and amyotrophic lateral sclerosis (ALS) risk overall and across fixed 5-year time-to-diagnosis windows in a nested case-control study within the Danish Diet, Cancer and Health study cohort (filtered to associations with a p-value≤0.05). 
+### Supplementary Table S2.
+
+Associations between pre-diagnostic plasma protein or extracellular vesicle (EV) biomarker levels and amyotrophic lateral sclerosis (ALS) risk overall and across fixed 5-year time-to-diagnosis windows in a nested case-control study within the Danish Diet, Cancer and Health study cohort (filtered to associations with a p-value≤0.05).
+
 ```{r}
 #| column: screen-inset-right
 results_proteomic_ALS_occurrence_new$publication$table_S2
 ```
 
-### Supplementary Table S3. 
-Associations between pre-diagnostic plasma protein or extracellular vesicle (EV) biomarker levels and amyotrophic lateral sclerosis (ALS) risk overall and sex-stratified in a nested case-control study within the Danish Diet, Cancer and Health study cohort (filtered to associations with a p-value≤0.05). 
+### Supplementary Table S3.
+
+Associations between pre-diagnostic plasma protein or extracellular vesicle (EV) biomarker levels and amyotrophic lateral sclerosis (ALS) risk overall and sex-stratified in a nested case-control study within the Danish Diet, Cancer and Health study cohort (filtered to associations with a p-value≤0.05).
+
 ```{r}
 #| column: screen-inset-right
 results_proteomic_ALS_occurrence_new$publication$table_S3$standard
 ```
 
-### Supplementary Table S4. 
-Associations between pre-diagnostic plasma protein or extracellular vesicle (EV) biomarker levels and amyotrophic lateral sclerosis (ALS) risk overall and after removing extremes values in a nested case-control study within the Danish Diet, Cancer and Health study cohort. 
+### Supplementary Table S4.
+
+Associations between pre-diagnostic plasma protein or extracellular vesicle (EV) biomarker levels and amyotrophic lateral sclerosis (ALS) risk overall and after removing extremes values in a nested case-control study within the Danish Diet, Cancer and Health study cohort.
+
 ```{r}
 #| column: screen-inset-right
 results_proteomic_ALS_occurrence_new$publication$table_S4
 ```
 
-### Supplementary Table S5. 
+### Supplementary Table S5.
+
 Association between the machine-learning ALS risk score and ALS risk overall and by time to diagnosis in a nested case-control study within the Danish Diet, Cancer and Health study cohort.
+
 ```{r}
 #| column: screen-inset-right
 results_proteomic_ALS_occurrence_new$publication$table_S5
 ```
 
-### Supplementary Figure S1. 
-Association between pre-diagnostic protein levels and ALS risk overall and across fixed 5-year time-to-diagnosis windows in a nested case-control study within the Danish Diet, Cancer and Health study cohort. Logistic regressions showing p-values according to ORs (dots) for one standard deviation increase of NPX protein level or with a one standard deviation increase in log10 fold-change of EV biomarkers. Horizontal dotted line indicates the 0.05 threshold for significance. All models are adjusted for birth year, sex, body mass index, and smoking status. 
+### Supplementary Figure S1.
+
+Association between pre-diagnostic protein levels and ALS risk overall and across fixed 5-year time-to-diagnosis windows in a nested case-control study within the Danish Diet, Cancer and Health study cohort. Logistic regressions showing p-values according to ORs (dots) for one standard deviation increase of NPX protein level or with a one standard deviation increase in log10 fold-change of EV biomarkers. Horizontal dotted line indicates the 0.05 threshold for significance. All models are adjusted for birth year, sex, body mass index, and smoking status.
+
 ```{r, fig.height=8}
 results_proteomic_ALS_occurrence_new$publication$figure_S1
 ```
 
-### Supplementary Figure S2. 
-Association between pre-diagnostic protein levels and amyotrophic lateral sclerosis (ALS) risk overall and sex-stratified in a nested case-control study within the Danish Diet, Cancer and Health study cohort. Odds ratios are shown (circles) for a one standard deviation increase in NPX value of protein levels, or with a one standard deviation increase in log10 fold-change of EV biomarkers. Horizontal lines indicate the 95% confidence intervals. These sex-stratified models are adjusted for birth year, smoking and body mass index. 
+### Supplementary Figure S2.
+
+Association between pre-diagnostic protein levels and amyotrophic lateral sclerosis (ALS) risk overall and sex-stratified in a nested case-control study within the Danish Diet, Cancer and Health study cohort. Odds ratios are shown (circles) for a one standard deviation increase in NPX value of protein levels, or with a one standard deviation increase in log10 fold-change of EV biomarkers. Horizontal lines indicate the 95% confidence intervals. These sex-stratified models are adjusted for birth year, smoking and body mass index.
+
 ```{r, fig.height=8}
 results_proteomic_ALS_occurrence_new$publication$figure_S2$standard
 ```
 
-### Supplementary Figure S3. 
-Time-varying associations between pre-diagnostic plasma biomarkers and ALS risk. Odds ratios (OR, log scale) for a one standard deviation increase in biomarker level as a function of time to ALS diagnosis, estimated by conditional logistic regression (matched on sex and birth year, adjusted for body mass index and smoking status) including an interaction between the biomarker and a natural cubic spline of time to diagnosis (2 degrees of freedom). Only biomarkers with a likelihood-ratio p-value < 0.05 for the time-varying effect are shown. Solid lines are estimated ORs and grey bands are 95% confidence intervals. 
+### Supplementary Figure S3.
+
+Time-varying associations between pre-diagnostic plasma biomarkers and ALS risk. Odds ratios (OR, log scale) for a one standard deviation increase in biomarker level as a function of time to ALS diagnosis, estimated by conditional logistic regression (matched on sex and birth year, adjusted for body mass index and smoking status) including an interaction between the biomarker and a natural cubic spline of time to diagnosis (2 degrees of freedom). Only biomarkers with a likelihood-ratio p-value \< 0.05 for the time-varying effect are shown. Solid lines are estimated ORs and grey bands are 95% confidence intervals.
+
 ```{r}
 results_proteomic_ALS_occurrence_new$publication$figure_S3
 ```
 
-### Supplementary Figure S4. 
-Functional relationships among pre-diagnostic plasma proteins associated with ALS risk. (a) Protein–protein interaction network (STRING v12.5) of the 23 proteins associated with ALS risk in the main analysis (p-value < 0.05). Nodes are colored by direction of association and shaped by protein panel. Edges are STRING functional associations (minimum confidence score 0.4), with width proportional to the confidence score; proteins without interaction are shown unconnected. (b) Gene set enrichment analysis (GSEA) of Gene Ontology biological processes, performed on the 276 measured proteins ranked by their Wald statistic (log OR divided by its standard error) from the main conditional logistic regressions. A positive normalized enrichment score (NES) indicates that proteins of a process tend to be associated with higher ALS risk, and a negative NES with lower risk. The 12 most significant non-redundant terms (p-value < 0.05) are shown; dot size indicates the number of measured proteins in the process and color the Benjamini–Hochberg adjusted p-value. 
+### Supplementary Figure S4.
+
+Functional relationships among pre-diagnostic plasma proteins associated with ALS risk. (a) Protein–protein interaction network (STRING v12.5) of the 23 proteins associated with ALS risk in the main analysis (p-value \< 0.05). Nodes are colored by direction of association and shaped by protein panel. Edges are STRING functional associations (minimum confidence score 0.4), with width proportional to the confidence score; proteins without interaction are shown unconnected. (b) Gene set enrichment analysis (GSEA) of Gene Ontology biological processes, performed on the 276 measured proteins ranked by their Wald statistic (log OR divided by its standard error) from the main conditional logistic regressions. A positive normalized enrichment score (NES) indicates that proteins of a process tend to be associated with higher ALS risk, and a negative NES with lower risk. The 12 most significant non-redundant terms (p-value \< 0.05) are shown; dot size indicates the number of measured proteins in the process and color the Benjamini–Hochberg adjusted p-value.
+
 ```{r, fig.width=10}
 results_proteomic_ALS_occurrence_new$publication$figure_S4_opt2
 ```
 
-### Supplementary Figure S5. 
+### Supplementary Figure S5.
+
 Predictive performance and top features from penalized logistic regression incorporating protein-by-follow-up interaction terms. (a) ROC curve evaluated via 10-fold cross-validation for the penalized logistic regression model including main protein effects and explicit interaction terms with follow-up time (mean AUC = 0.592). (b) Top 50 features selected by the model, including main protein effects and interaction terms (e.g., Protein × follow-up), ranked by coefficient magnitude. Red bars indicate features associated with an increased risk of ALS, whereas blue bars represent features associated with a decreased risk.
+
 ```{r, fig.height=6}
 results_proteomic_ALS_occurrence_new$publication$figure_S5
 ```
-
 
 # Proteomic and ALS survival
 
@@ -5148,78 +5174,455 @@ rm(plot_base_cox_gam_danish, plot_adjusted_cox_gam_danish,
 
 # POPs and proteomic
 
-## Main analysis unipollutant
+```{r setup2}
+#| include: false
 
-```{r, fig.height=10, fig.width=10}
-#| label: danish-POPs-proteomic-1
-#| column: screen-inset-right
-results_POPs_proteomic$main$POPs_sd_proteomic_figure
+results_POPs_proteomic <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.8_results_POPs_proteomic.rds")
+results_mediation <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.9_results_mediation.rds")
+
+# Petite fonction de mise en forme
+align_left <- function(ft) set_table_properties(ft, align = "left", layout = "autofit")
+
+ft_simple <- function(d) {
+  flextable(d) |>
+    align_left() |>
+    theme_vanilla() |>
+    fontsize(size = 9, part = "all") |>
+    align(align = "center", part = "all") |>
+    autofit()
+}
+
+fmt_p <- function(p) ifelse(p < 0.01, "<0.01", number(p, accuracy = 0.01))
+
+# Couleurs selon le sens de l'association : lit les valeurs affichées dans le tableau (blocs Beta / 95% CI / p-value / FDR)
+# clair = p < 0.05 ; foncé = p corrigée (FDR) < 0.05 ; vert = beta > 0 ; orange = beta < 0
+col_pos <- c(light = "#E3F2DC", strong = "#A9D99B")
+col_neg <- c(light = "#FEEBD4", strong = "#F8B878")
+
+color_lm_table <- function(ft) {
+  d <- ft$body$dataset
+  keys <- ft$col_keys
+  num <- function(x) suppressWarnings(as.numeric(gsub("<", "", x)))
+  for (st in which(trimws(keys) == "Beta")) {
+    cols <- keys[st:(st + 3)]
+    beta <- num(d[[cols[1]]]); p <- num(d[[cols[3]]]); q <- num(d[[cols[4]]])
+    for (lvl in c("light", "strong")) {
+      sig <- if (lvl == "light") !is.na(p) & p < 0.05 else !is.na(q) & q < 0.05
+      for (sens in c("pos", "neg")) {
+        i <- which(sig & !is.na(beta) & (if (sens == "pos") beta > 0 else beta < 0))
+        if (length(i) > 0)
+          ft <- bg(ft, i = i, j = cols, bg = (if (sens == "pos") col_pos else col_neg)[[lvl]], part = "body")
+      }
+    }
+  }
+  add_footer_lines(ft, "Cell colour: green = positive, orange = negative association; light = p < 0.05, dark = FDR-corrected p < 0.05.")
+}
 ```
 
-```{r, fig.height=20, fig.width=10}
-#| label: danish-POPs-proteomic-2
-#| column: screen-inset-right
+## Plan d'analyse
+
+::: column-page-right
+**Partie 1 : POPs → protéines (A → M)**
+
+-   Modèles GAM (`s(POP)`, valeurs brutes) : EDF et p-value du lissé, FDR sur les 276 protéines.
+-   Modèles linéaires (bêtas, IC) : exposition standardisée (voir échelle indiquée dans les tableaux).
+-   Modèles de base (sexe, âge, ALS) et ajustés (+ tabac, BMI, cholestérol, statut marital, éducation) ; copolluant ajusté.
+-   Sensibilités : par sexe, par statut ALS (cas / témoins), sans outliers (sets exclus si \|z\| \> 4).
+
+**Partie 2 : médiation HCB → protéine → ALS**
+
+-   A → Y (HCB → ALS) : déjà publié (GAM logistique copolluant).
+-   A → M : `lm` chez les témoins, copolluant ; M → Y \| A : `glm` logistique, échantillon complet.
+-   Sélection des protéines par p-value de signification conjointe (**p_max** = max(p_A→M, p_M→Y)), FDR sur 276 protéines.
+-   Effet indirect = β(A→M) × β(M→Y) ; IC par **bootstrap par set** (1000 tirages).
+-   Analyse principale : HCB log-transformé standardisé ; sensibilité : HCB brut standardisé.
+:::
+
+## POPs et proteomics
+
+### Main analysis : table (lm, POPs log-transformed and standardized, filtered to p \< 0,05)
+
+```{r table-main}
+#| column: page-right
+results_POPs_proteomic$main$POPs_sd_proteomic_table |> align_left() |> color_lm_table()
+```
+
+### Volcano plots
+
+```{r volcano}
+#| fig-width: 12
+#| fig-height: 20
+#| column: page-right
+results_POPs_proteomic$main$main_results_lm |>
+  filter(analysis == "main" & model == "adjusted") |>
+  ggplot(aes(x = estimate_raw, y = -log10(p.value_raw))) +
+  geom_point(aes(color = is_q_significant), alpha = 0.6, size = 1.5) +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "gray60", alpha = 0.5) +
+  geom_vline(xintercept = 0, linetype = "solid", color = "gray40", alpha = 0.3) +
+  geom_text_repel(aes(label = outcome), size = 2.5, max.overlaps = 20, segment.color = "grey50") +
+  facet_wrap(~ exposure, scales = "fixed", ncol = 3) +
+  scale_color_manual(values = c("FDR-corrected p-value < 0.05" = "firebrick3",
+                                "FDR-corrected p-value ≥ 0.05" = "black")) +
+  labs(x = "Beta", y = "-log10(p-value)") +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom", legend.title = element_blank())
+```
+
+### Forest plots
+
+```{r forest}
+#| fig-width: 12
+#| fig-height: 30
+#| column: page-right
 results_POPs_proteomic$main$POPs_sd_proteomic_figure_forest
 ```
 
-```{r}
-#| label: danish-POPs-proteomic-3
-results_POPs_proteomic$main$POPs_sd_proteomic_table
-#| column: screen-inset-right
+### GAM plots (p \< 0,05)
+
+```{r gam-figs}
+#| results: asis
+gam_figs <- results_POPs_proteomic$main$POPs_gam_figures
+
+h_per_row <- 3.2                                   # hauteur (pouces) d'une rangée de 4 panneaux
+max_rows  <- 8                                     # rangées max par image (8 x 4 = 32 panneaux) ; au-delà, l'exposition est découpée en plusieurs images
+h_manual  <- c(HCB = NA, "β-HCH" = NA)             # forcer la hauteur (pouces) des images d'une exposition, ex. c(HCB = 6) ; NA = automatique
+
+dir.create("gam_figs", showWarnings = FALSE)
+for (i in seq_along(gam_figs)) {
+  nm <- names(gam_figs)[i]
+  p <- gam_figs[[i]]
+  panels <- sort(unique(p$data$panel))
+  groups <- split(panels, ceiling(seq_along(panels) / (4 * max_rows)))
+  cat("\n\n### ", nm, " (", length(panels), " associations)\n\n", sep = "")
+  for (j in seq_along(groups)) {
+    p_j <- p %+% filter(p$data, panel %in% groups[[j]])
+    h_auto <- ceiling(length(groups[[j]]) / 4) * h_per_row + 0.8
+    h <- if (!is.na(unname(h_manual[nm]))) unname(h_manual[nm]) else h_auto
+    f <- file.path("gam_figs", paste0("gam_", i, "_", j, ".png"))
+    ggsave(f, p_j, width = 15, height = h, dpi = 150, limitsize = FALSE)
+    cat("::: {.column-page-right}\n\n![](", f, ")\n\n:::\n\n", sep = "")
+  }
+}
 ```
 
-### Specific Nfl
+### Copolluant model
 
-```{r}
-#| label: danish-POPs-proteomic-4
-results_POPs_proteomic$main$POPs_sd_NfL_table
+```{r table-copol}
+#| column: page-right
+results_POPs_proteomic$copol$POPs_sd_proteomic_table_copol |> align_left() |> color_lm_table()
 ```
 
-### Sensitivity analysis - sex effect?
-
-```{r, fig.height=30, fig.width=10}
-#| column: screen-inset-right
-#| label: danish-POPs-proteomic-5
-results_POPs_proteomic$sensi_sex$POPs_sd_proteomic_figure_sensi_sex
-```
-
-```{r}
-#| column: screen-inset-right
-#| label: danish-POPs-proteomic-6
-results_POPs_proteomic$sensi_sex$POPs_sd_proteomic_table_sensi_sex
-```
-
-### Sensitivity analysis - als status effect?
-
-```{r, fig.height=30, fig.width=10}
-#| label: danish-POPs-proteomic-7
-#| column: screen-inset-right
-results_POPs_proteomic$sensi_als$POPs_sd_proteomic_figure_sensi_als
-```
-
-```{r}
-#| column: screen-inset-right
-#| label: danish-POPs-proteomic-8
-results_POPs_proteomic$sensi_als$POPs_sd_proteomic_table_sensi_als
-```
-
-## Main analysis copollutant
-
-```{r}
-#| label: danish-POPs-proteomic-10
-#| column: screen-inset-right
-results_POPs_proteomic$copol$POPs_sd_proteomic_table_copol
-```
-
-```{r, fig.height=40, fig.width=10}
-#| label: danish-POPs-proteomic-11
-results_POPs_proteomic$copol$POPs_sd_proteomic_figure_copol
-```
-
-```{r, fig.height=60, fig.width=10}
-#| label: danish-POPs-proteomic-12
+```{r forest-copol}
+#| fig-width: 12
+#| fig-height: 30
+#| column: page-right
 results_POPs_proteomic$copol$POPs_sd_proteomic_figure_forest_copol
 ```
 
+```{r volcano-copol}
+#| fig-width: 10
+#| fig-height: 16
+#| column: page-right
+results_POPs_proteomic$main$main_results_lm |>
+  filter(!exposure %in% c("PCB-4")) |>
+  filter(analysis %in% c("main", "copollutant") & model == "adjusted") |>
+  mutate(analysis = fct_relevel(analysis, "main", "copollutant")) |>
+  ggplot(aes(x = estimate_raw, y = -log10(p.value_raw))) +
+  geom_point(aes(color = is_q_significant), alpha = 0.6, size = 1.5) +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "gray60", alpha = 0.5) +
+  geom_vline(xintercept = 0, linetype = "solid", color = "gray40", alpha = 0.3) +
+  geom_text_repel(aes(label = outcome), size = 2.5, max.overlaps = 20, segment.color = "grey50") +
+  facet_wrap(exposure ~ analysis, scales = "fixed", ncol = 2, nrow = 7) +
+  scale_color_manual(values = c("FDR-corrected p-value < 0.05" = "firebrick3",
+                                "FDR-corrected p-value ≥ 0.05" = "black")) +
+  labs(x = "Beta", y = "-log10(p-value)") +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom", legend.title = element_blank())
+```
 
-## Selective mediation analyses
+### Sensitivity analysis
+
+#### By sex
+
+```{r table-sex}
+#| column: page-right
+results_POPs_proteomic$sensi_sex$POPs_sd_proteomic_table_sensi_sex |> align_left() |> color_lm_table()
+```
+
+```{r volcano-sex}
+#| fig-width: 12
+#| fig-height: 18
+#| column: page-right
+results_POPs_proteomic$sensi_sex$POPs_sd_proteomic_figure_sensi_sex
+```
+
+#### By ALS status (case / controls)
+
+Le modèle chez les **témoins** est celui à utiliser pour la médiation (A → M)?
+
+```{r table-als}
+#| column: page-right
+results_POPs_proteomic$sensi_als$POPs_sd_proteomic_table_sensi_als |> align_left() |> color_lm_table()
+```
+
+```{r volcano-als}
+#| fig-width: 12
+#| fig-height: 18
+#| column: page-right
+results_POPs_proteomic$sensi_als$POPs_sd_proteomic_figure_sensi_als
+```
+
+#### Without outliers
+
+Exclusion du set entier (cas + 2 témoins) si un de ses membres a \|z\| \> 4 sur l'exposition brute.
+
+```{r table-outliers}
+#| column: page-right
+results_POPs_proteomic$main$main_results_lm |>
+  filter(analysis %in% c("main", "sensi_outliers") & model == "adjusted") |>
+  group_by(exposure, outcome) |>
+  filter(any(p.value_raw < 0.05, na.rm = TRUE)) |>
+  ungroup() |>
+  arrange(exposure, outcome_group, outcome) |>
+  select(analysis, exposure, outcome_group, outcome, Beta, "95% CI", "p-value", "FDR-corrected p-value") |>
+  pivot_wider(names_from = "analysis", values_from = c("Beta", "95% CI", "p-value", "FDR-corrected p-value")) |>
+  select(exposure, outcome_group, outcome, ends_with("_main"), ends_with("_sensi_outliers")) |>
+  rename("Beta" = "Beta_main", "95% CI" = "95% CI_main", "p-value" = "p-value_main", "FDR-corrected p-value" = "FDR-corrected p-value_main",
+         "Beta " = "Beta_sensi_outliers", "95% CI " = "95% CI_sensi_outliers", "p-value " = "p-value_sensi_outliers", "FDR-corrected p-value " = "FDR-corrected p-value_sensi_outliers") |>
+  flextable() |>
+  add_header(
+    "exposure" = "Pre-disease exposures",
+    "outcome_group" = "Protein groups",
+    "outcome" = "Proteins",
+    "Beta" = "Main analysis\n(N = 498)", "95% CI" = "Main analysis\n(N = 498)", "p-value" = "Main analysis\n(N = 498)", "FDR-corrected p-value" = "Main analysis\n(N = 498)",
+    "Beta " = "Sensitivity analysis\nwithout outlier sets", "95% CI " = "Sensitivity analysis\nwithout outlier sets", "p-value " = "Sensitivity analysis\nwithout outlier sets", "FDR-corrected p-value " = "Sensitivity analysis\nwithout outlier sets") |>
+  theme_vanilla() |>
+  merge_h(part = "header") |>
+  align(align = "center", part = "all") |>
+  merge_v(j = 1:3) |>
+  bold(j = 1:3, part = "body") |>
+  align(j = 1:3, align = "left", part = "all") |>
+  merge_at(j = "outcome", part = "header") |>
+  merge_at(j = "exposure", part = "header") |>
+  merge_at(j = "outcome_group", part = "header") |>
+  flextable::font(fontname = "Calibri", part = "all") |>
+  fontsize(size = 10, part = "all") |>
+  padding(padding.top = 0, padding.bottom = 0, part = "all") |>
+  align_left() |>
+  color_lm_table()
+```
+
+## Mediation selective HCB → protein → ALS
+
+Notation : **A** = HCB (exposition) ; **M** = protein (mediator) ; **Y** = ALS (case/control). the main analysis is with HCB log-transformed and standardized ; the sensitivity analysis use HCB standardized.
+
+### Models
+
+::: column-page-right
+For each protein $M$ (NPX), two models are fitted. $A$ is HCB (log-transformed and standardized in the main analysis; untransformed and standardized in the sensitivity analysis), $Y$ is ALS status (1 = case, 0 = control), $P_1, \dots, P_6$ are the six other POPs (PCB-DL, PCB-NDL, ΣDDT, β-HCH, Σchlordane, ΣPBDE; PCB-4 excluded), expressed on the same scale as $A$, and $\mathbf{C}$ is the set of covariates (sex, baseline age, smoking, body mass index, cholesterol, marital status, education).
+
+**A → M**: linear regression, **controls only** ($Y = 0$).
+
+$$
+M_i = \beta_0 + \beta_{AM}\,A_i + \sum_{j=1}^{6} \gamma_j\,P_{ij} + \boldsymbol{\delta}^\top \mathbf{C}_i + \varepsilon_i
+$$
+
+**M → Y \| A**: logistic regression, **all subjects**.
+
+$$
+\mathrm{logit}\,\Pr(Y_i = 1) = \theta_0 + \beta_{MY}\,M_i + \theta_A\,A_i + \sum_{j=1}^{6} \eta_j\,P_{ij} + \boldsymbol{\lambda}^\top \mathbf{C}_i
+$$
+
+**Estimated effects** (log-odds ratio per standard deviation of $A$), assuming no $A \times M$ interaction:
+
+$$
+\text{indirect effect} = \beta_{AM} \times \beta_{MY}, \qquad
+\text{direct effect} = \theta_A, \qquad
+OR_{\text{indirect}} = \exp(\beta_{AM}\,\beta_{MY})
+$$
+
+**Protein selection**: $p_{\max} = \max(p_{AM},\, p_{MY})$, where $p_{AM}$ and $p_{MY}$ are the raw p-values for the tests of $\beta_{AM} = 0$ and $\beta_{MY} = 0$; false discovery rate (Benjamini-Hochberg) applied to the 276 values of $p_{\max}$, separately for each scale.
+:::
+
+### Selection of the mediators
+
+p_max = max(p_A→M, p_M→Y \| A), FDR par échelle sur les 276 protéines. Les protéines bootstrappées sont celles dont p_max est sous le seuil fixé **avant** de regarder les résultats, **choisies sur l'analyse principale (HCB log-standardisé)** puis analysées sur les deux échelles.
+
+```{r mediation-counts}
+#| column: page-right
+results_mediation$mediation_selection |>
+  group_by(Échelle = scale) |>
+  summarise(`Protéines testées` = n(),
+            `p_max minimal` = fmt_p(min(p_max)),
+            `p_max < 0.10` = sum(p_max < 0.10),
+            `FDR (q_max) < 0.05` = sum(q_max < 0.05),
+            .groups = "drop") |>
+  mutate(Échelle = case_when(Échelle == "main" ~ "HCB log-standardisé (principale)",
+                             Échelle == "sensi_raw" ~ "HCB brut standardisé (sensibilité)")) |>
+  ft_simple()
+```
+
+### Top 20 proteins by p_max (main analysis)
+
+```{r mediation-top}
+#| column: page-right
+results_mediation$mediation_selection |>
+  filter(scale == "main") |>
+  arrange(p_max) |>
+  slice_head(n = 20) |>
+  transmute(Groupe = outcome_group,
+            Protéine = outcome_label,
+            `β A→M (NPX/SD)` = sprintf("%.3f", beta_AM),
+            `p A→M` = fmt_p(p_AM),
+            `β M→Y (log-OR/NPX)` = sprintf("%.2f", beta_MY),
+            `p M→Y` = fmt_p(p_MY),
+            `p_max` = sprintf("%.3f", p_max),
+            `q_max` = sprintf("%.3f", q_max),
+            `Signes concordants` = ifelse(sign_concordant, "oui", "non")) |>
+  ft_simple()
+```
+
+```{r mediation-plot}
+#| fig-width: 10
+#| fig-height: 5
+results_mediation$mediation_selection |>
+  mutate(scale = factor(scale, levels = c("main", "sensi_raw"),
+                        labels = c("HCB log-standardisé (principale)",
+                                   "HCB brut standardisé (sensibilité)"))) |>
+  ggplot(aes(x = indirect, y = -log10(p_max))) +
+  geom_point(aes(color = q_max < 0.05), alpha = 0.6) +
+  geom_hline(yintercept = -log10(0.10), linetype = "dashed", color = "gray60") +
+  geom_vline(xintercept = 0, color = "gray40", alpha = 0.4) +
+  geom_text_repel(data = ~ slice_min(.x, p_max, n = 5, by = scale),
+                  aes(label = outcome_label), size = 2.8, max.overlaps = 20) +
+  facet_wrap(~ scale) +
+  scale_color_manual(values = c("TRUE" = "firebrick3", "FALSE" = "gray30"), guide = "none") +
+  labs(x = "Effet indirect (produit des bêtas, log-OR par SD de HCB)",
+       y = "-log10(p_max)",
+       caption = "Ligne pointillée : p_max = 0,10 (seuil de sélection pour le bootstrap, sur l'analyse principale)") +
+  theme_minimal(base_size = 12)
+```
+
+### Indirect and direct effects (bootstrap par set)
+
+IC percentile à 95 % sur 1000 tirages de sets ; A → M et M → Y sont ré-estimés à chaque tirage.
+
+```{r mediation-boot}
+#| column: page-right
+results_mediation$mediation_boot_summary |>
+  transmute(Échelle = case_when(scale == "main" ~ "Log (principale)",
+                                scale == "sensi_raw" ~ "Brut (sensibilité)"),
+            Protéine = outcome_label,
+            `p_max` = sprintf("%.3f", p_max),
+            `Indirect (log-OR/SD)` = sprintf("%.3f", indirect),
+            `IC 95 % indirect` = sprintf("%.3f ; %.3f", indirect_low, indirect_high),
+            `OR indirect` = sprintf("%.2f (%.2f ; %.2f)", OR_indirect, OR_indirect_low, OR_indirect_high),
+            `IC exclut 0` = ifelse(ci_indirect_excludes_null, "oui", "non"),
+            `Direct (log-OR/SD)` = sprintf("%.3f", direct),
+            `IC 95 % direct` = sprintf("%.3f ; %.3f", direct_low, direct_high),
+            `Tirages valides` = n_boot_valid) |>
+  ft_simple()
+```
+
+```{r mediation-conclusion}
+n_excl <- sum(results_mediation$mediation_boot_summary$ci_indirect_excludes_null, na.rm = TRUE)
+n_fdr <- results_mediation$mediation_selection |> filter(scale == "main", q_max < 0.05) |> nrow()
+p_max_min <- results_mediation$mediation_selection |> filter(scale == "main") |> pull(p_max) |> min()
+prot_discordant <- results_mediation$mediation_boot_summary |>
+  filter(scale == "main", sign(beta_AM) != sign(beta_MY)) |> pull(outcome_label)
+txt_discordant <- if (length(prot_discordant) == 0) "aucune" else paste(prot_discordant, collapse = ", ")
+txt_ic_exclut <- results_mediation$mediation_boot_summary |>
+  filter(ci_indirect_excludes_null) |>
+  transmute(txt = paste0(outcome_label, " (", ifelse(scale == "main", "log", "brut"), ")")) |> pull(txt)
+txt_ic_exclut <- if (length(txt_ic_exclut) == 0) "aucune" else paste(txt_ic_exclut, collapse = ", ")
+dir_main <- results_mediation$mediation_boot_summary |> filter(scale == "main")        # protéines bootstrappées, HCB log
+dir_raw  <- results_mediation$mediation_boot_summary |> filter(scale == "sensi_raw")   # idem, HCB brut
+n_tests  <- results_mediation$mediation_selection |> filter(scale == "main") |> nrow()
+n_pmax05 <- results_mediation$mediation_selection |> filter(scale == "main", p_max < 0.05) |> nrow()
+n_pmax10 <- results_mediation$mediation_selection |> filter(scale == "main", p_max < 0.10) |> nrow()
+stopifnot("mediation_total absent du .rds : relancer le bloc 'Effet total' et l'export de la partie 2" = !is.null(results_mediation$mediation_total))
+tot_main <- results_mediation$mediation_total |> filter(scale == "main")               # effet total, HCB log
+tot_raw  <- results_mediation$mediation_total |> filter(scale == "sensi_raw")          # effet total, HCB brut
+```
+
+## Mediation globale
+
+A faire
+
+# BMI, cholesterol and ALS
+
+```{r}
+#| message: false
+#| warning: false
+#| include: false
+results_bmi_chol_ALS <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.9.1_results_bmi_chol_ALS.rds")
+set_flextable_defaults(font.size = 9, na_str = "–")
+```
+
+## Association of BMI and cholesterol with ALS risk (Conditionnal logistic regression)
+
+```{r}
+#| label: tbl-logit-bmi
+#| tbl-cap: "Association between BMI and ALS risk (conditional logistic regression)."
+#| ft.align: center
+results_bmi_chol_ALS$occurence$bmi$table
+```
+
+```{r}
+#| label: fig-logit-bmi
+#| fig-cap: "Forest plot of the association between BMI and ALS risk."
+#| fig-width: 10
+#| fig-height: 5
+#| dpi: 300
+results_bmi_chol_ALS$occurence$bmi$forest_plot
+```
+
+```{r}
+#| label: tbl-logit-chol
+#| tbl-cap: "Association between cholesterol and ALS risk (conditional logistic regression)."
+#| ft.align: center
+results_bmi_chol_ALS$occurence$chol$table
+```
+
+```{r}
+#| label: fig-logit-chol
+#| fig-cap: "Forest plot of the association between cholesterol and ALS risk."
+#| fig-width: 10
+#| fig-height: 5
+#| dpi: 300
+results_bmi_chol_ALS$occurence$chol$forest_plot
+```
+
+## Association of BMI and cholesterol with survival after ALS diagnosis (Cox regression)
+
+```{r}
+#| label: tbl-surv-bmi
+#| tbl-cap: "Association between BMI and survival after ALS diagnosis (Cox regression)."
+#| ft.align: center
+results_bmi_chol_ALS$surv$bmi$table
+```
+
+```{r}
+#| label: fig-surv-bmi
+#| fig-cap: "Forest plot of the association between BMI and survival after ALS diagnosis."
+#| fig-width: 10
+#| fig-height: 5
+#| dpi: 300
+results_bmi_chol_ALS$surv$bmi$forest_plot
+```
+
+```{r}
+#| label: tbl-surv-chol
+#| tbl-cap: "Association between cholesterol and survival after ALS diagnosis (Cox regression)."
+#| ft.align: center
+results_bmi_chol_ALS$surv$chol$table
+```
+
+```{r}
+#| label: fig-surv-chol
+#| fig-cap: "Forest plot of the association between cholesterol and survival after ALS diagnosis."
+#| fig-width: 10
+#| fig-height: 5
+#| dpi: 300
+results_bmi_chol_ALS$surv$chol$forest_plot
+```

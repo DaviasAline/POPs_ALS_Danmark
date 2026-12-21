@@ -1419,3 +1419,583 @@ ggsave(
   units = "in")
 
 
+# ALS/MND annual international meeting ---- 
+source("~/Documents/POP_ALS_2025_02_03/1_codes/1_data_loading.R")
+results_descriptive <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.1_results_descriptive.rds")
+results_proteomic_ALS_occurrence <- readRDS("~/Documents/POP_ALS_2025_02_03/2_output/2.6.1_results_proteomic_ALS_occurrence.rds")
+
+
+## Figure 1 - Base and adjusted logistic regressions (ALS risk) ----
+figure_1 <- 
+  results_proteomic_ALS_occurrence$main$main_results |>
+  filter(analysis %in% c("sensi_1", 
+                         "sensi_2", 
+                         #"sensi_1_3", 
+                         "sensi_1_3_4", "sensi_1_3_5", 
+                         "sensi_1_7_female", "sensi_1_7_male"), 
+         term == "Continuous", 
+         explanatory == "NEFL", 
+         model == "adjusted") |> 
+  mutate(across(c(OR_raw, lower_CI, upper_CI), as.numeric), 
+         signif = ifelse(p_value_raw<0.05, "p-value<0.05", "p-value≥0.05"), 
+         analysis = fct_recode(analysis, 
+                               "All cases and\ncontrols (165 cases/330 controls)" = "sensi_1",
+                               "Years to ALS < 5 years\n (17 cases/34 controls)" = "sensi_2",
+                               #"Filtered to\nfollow-up > 5 years\n (n=444)" = "sensi_1_3",
+                               "Years to ALS\nbetween 5 and 14.6 years\n(75 cases/150 controls)" = "sensi_1_3_4",
+                               "Years to ALS > 14.6 years\n (73 cases/146 controls)" = "sensi_1_3_5", 
+                               "Females\n(64 cases/128 controls)" = "sensi_1_7_female", 
+                               "Males\n(101 cases/202 controls)" = "sensi_1_7_male"), 
+         analysis = fct_relevel(analysis, 
+                                "All cases and\ncontrols (165 cases/330 controls)", 
+                                "Years to ALS < 5 years\n (17 cases/34 controls)", 
+                                #"Filtered to\nfollow-up > 5 years\n (n=444)", 
+                                "Years to ALS\nbetween 5 and 14.6 years\n(75 cases/150 controls)",
+                                "Years to ALS > 14.6 years\n (73 cases/146 controls)", 
+                                "Females\n(64 cases/128 controls)",
+                                "Males\n(101 cases/202 controls)")) |> 
+  ggplot(aes(x = explanatory, y = OR_raw, ymin = lower_CI, ymax = upper_CI)) +
+  geom_pointrange(size = 0.5) + 
+  geom_hline(yintercept = 1, linetype = "dashed", color = "black") +  
+  facet_grid(rows = dplyr::vars(analysis),  switch = "y") +   
+  labs(y = "Odd Ratios") + 
+  scale_x_discrete(labels = NULL) +
+  theme_lucid() +
+  theme(axis.text.x = element_text(size = 18, face = "bold", color = "black"), 
+        axis.title.x = element_text(size = 18, face = "bold", color = "black"), 
+        legend.position = "bottom", 
+        strip.text.y.left = element_text(hjust = 0.5, vjust = 0.5, angle = 0, face = "bold", size = 18, color = "black"), 
+        axis.text.y  = element_blank(),
+        axis.ticks.y = element_blank(),
+        axis.title.y = element_blank()) +
+  coord_flip()
+
+## Figure 2 ----
+ratios_sensi_1 <- 
+  bdd_danish |>
+  mutate(
+    proteomic_neuro_explo_NEFL = ifelse(match == 159, NA, proteomic_neuro_explo_NEFL)) |>
+  group_by(match) |>
+  summarise(
+    ratio_proteomic_neuro_explo_NEFL = proteomic_neuro_explo_NEFL[als == 1] / mean(proteomic_neuro_explo_NEFL[als == 0]),
+    follow_up = unique(follow_up[als == 1])) |>
+  ungroup() |> 
+  mutate(follow_up_neg = -follow_up, 
+         follow_up_neg = follow_up_neg/12)
+
+# Visualisation avec courbe LOESS
+figure_2 <- 
+  ggplot(ratios_sensi_1, aes(x = follow_up_neg, y = ratio_proteomic_neuro_explo_NEFL)) +
+  geom_point(alpha = 0.6, color = "darkblue") +
+  geom_smooth(method = "loess", se = TRUE, color = "red", span = 0.75) +
+  geom_hline(yintercept = 1, color = "black") +  
+  labs(
+    x = "Time to ALS diagnosis (years)",
+    y = "Ratio of NfL in cases to\nmatched controls") +
+  theme_lucid() + 
+  theme(axis.text = element_text(size = 18, colour = "black", face = "bold"), 
+        axis.title = element_text(size = 18, colour = "black", face = "bold")) 
+rm(ratios_sensi_1)
+
+
+## Figure 3 ----
+
+## NfL AUC, sensi, speci ----
+### All data, unadjusted ----
+roc_NfL_all <- roc(
+  response = bdd_danish_sensi_1$als,
+  predictor = bdd_danish_sensi_1$proteomic_neuro_explo_NEFL,
+  levels = c(0, 1), 
+  direction = "<")
+
+auc(roc_NfL_all)
+ci.auc(roc_NfL_all)
+
+youden_NfL_all <- coords(             # youden = J=Se+Sp−1 donc rapporte 3 memes valeurs youden. donc il vaut mieux choisir celle avec la meilleur sensibilité (ne pas rater des ALS) 
+  roc_NfL_all,
+  x = "best",
+  best.method = "youden",
+  ret = c("threshold", "sensitivity", "specificity")) |>
+  as.data.frame()
+
+youden_best_NfL_all <- 
+  youden_NfL_all |>
+  slice_max(sensitivity, n = 1)
+
+### All data, adjusted ----
+model_adjusted_all <- clogit(
+  als ~ proteomic_neuro_explo_NEFL + strata(match) + smoking_2cat_i + bmi,
+  data = bdd_danish_sensi_1)
+
+bdd_danish_sensi_1$pred_adjusted_all <- predict(model_adjusted_all, type = "lp")
+
+roc_NfL_all_adjusted <- 
+  roc(
+    response = bdd_danish_sensi_1$als, 
+    predictor = bdd_danish_sensi_1$pred_adjusted_all, 
+    direction = "<")
+
+auc(roc_NfL_all_adjusted)
+ci.auc(roc_NfL_all_adjusted)
+
+youden_NfL_all_adjusted <- coords(
+  roc_NfL_all_adjusted,
+  x = "best",
+  best.method = "youden",
+  ret = c("threshold", "sensitivity", "specificity"))
+
+youden_NfL_all_adjusted
+
+
+
+### Follow-up < 5 years, unadjusted ----
+roc_NfL_sensi_2 <- roc(
+  response = bdd_danish_sensi_2$als,
+  predictor = bdd_danish_sensi_2$proteomic_neuro_explo_NEFL,
+  levels = c(0, 1), 
+  direction = "<")
+
+auc(roc_NfL_sensi_2)
+ci.auc(roc_NfL_sensi_2)
+
+youden_NfL_sensi_2 <- coords(             # youden = J=Se+Sp−1 donc rapporte 3 memes valeurs youden. donc il vaut mieux choisir celle avec la meilleur sensibilité (ne pas rater des ALS) 
+  roc_NfL_sensi_2,
+  x = "best",
+  best.method = "youden",
+  ret = c("threshold", "sensitivity", "specificity")) |>
+  as.data.frame()
+
+youden_best_NfL_sensi_2 <- 
+  youden_NfL_sensi_2 |>
+  slice_max(sensitivity, n = 1)
+
+### Follow-up < 5 years, adjusted ----
+model_adjusted_sensi_2 <- clogit(
+  als ~ proteomic_neuro_explo_NEFL + strata(match) + smoking_2cat_i + bmi,
+  data = bdd_danish_sensi_2)
+
+bdd_danish_sensi_2$pred_adjusted_sensi_2 <- predict(model_adjusted_sensi_2, type = "lp")
+
+roc_NfL_sensi_2_adjusted <- 
+  roc(
+    response = bdd_danish_sensi_2$als, 
+    predictor = bdd_danish_sensi_2$pred_adjusted_sensi_2, 
+    direction = "<")
+
+auc(roc_NfL_sensi_2_adjusted)
+ci.auc(roc_NfL_sensi_2_adjusted)
+
+youden_NfL_sensi_2_adjusted <- coords(
+  roc_NfL_sensi_2_adjusted,
+  x = "best",
+  best.method = "youden",
+  ret = c("threshold", "sensitivity", "specificity"))
+
+youden_NfL_sensi_2_adjusted
+
+
+### Follow-up > 5 years, unadjusted ----
+roc_NfL_sensi_1_3 <- roc(
+  response = bdd_danish_sensi_1_3$als,
+  predictor = bdd_danish_sensi_1_3$proteomic_neuro_explo_NEFL,
+  levels = c(0, 1), 
+  direction = "<")
+
+auc(roc_NfL_sensi_1_3)
+ci.auc(roc_NfL_sensi_1_3)
+
+youden_NfL_sensi_1_3 <- coords(             # youden = J=Se+Sp−1 donc rapporte 3 memes valeurs youden. donc il vaut mieux choisir celle avec la meilleur sensibilité (ne pas rater des ALS) 
+  roc_NfL_sensi_1_3,
+  x = "best",
+  best.method = "youden",
+  ret = c("threshold", "sensitivity", "specificity")) |>
+  as.data.frame()
+
+youden_best_NfL_sensi_1_3 <- 
+  youden_NfL_sensi_1_3 |>
+  slice_max(sensitivity, n = 1)
+
+### Follow-up > 5 years, adjusted ----
+model_adjusted_sensi_1_3 <- clogit(
+  als ~ proteomic_neuro_explo_NEFL + strata(match) + smoking_2cat_i + bmi,
+  data = bdd_danish_sensi_1_3)
+
+bdd_danish_sensi_1_3$pred_adjusted_sensi_1_3 <- predict(model_adjusted_sensi_1_3, type = "lp")
+
+roc_NfL_sensi_1_3_adjusted <- 
+  roc(
+    response = bdd_danish_sensi_1_3$als, 
+    predictor = bdd_danish_sensi_1_3$pred_adjusted_sensi_1_3, 
+    direction = "<")
+
+auc(roc_NfL_sensi_1_3_adjusted)
+ci.auc(roc_NfL_sensi_1_3_adjusted)
+
+youden_NfL_sensi_1_3_adjusted <- coords(
+  roc_NfL_sensi_1_3_adjusted,
+  x = "best",
+  best.method = "youden",
+  ret = c("threshold", "sensitivity", "specificity"))
+
+youden_NfL_sensi_1_3_adjusted
+
+
+### Follow-up > 5 years and < 14.6 years, unadjusted ----
+roc_NfL_sensi_1_3_4 <- roc(
+  response = bdd_danish_sensi_1_3_4$als,
+  predictor = bdd_danish_sensi_1_3_4$proteomic_neuro_explo_NEFL,
+  levels = c(0, 1), 
+  direction = "<")
+
+auc(roc_NfL_sensi_1_3_4)
+ci.auc(roc_NfL_sensi_1_3_4)
+
+
+youden_NfL_sensi_1_3_4 <- coords(             # youden = J=Se+Sp−1 donc rapporte 3 memes valeurs youden. donc il vaut mieux choisir celle avec la meilleur sensibilité (ne pas rater des ALS) 
+  roc_NfL_sensi_1_3_4,
+  x = "best",
+  best.method = "youden",
+  ret = c("threshold", "sensitivity", "specificity")) |>
+  as.data.frame()
+
+youden_best_NfL_sensi_1_3_4 <- 
+  youden_NfL_sensi_1_3_4 |>
+  slice_max(sensitivity, n = 1)
+
+
+### Follow-up > 5 years and < 14.6 years, adjusted ----
+model_adjusted_sensi_1_3_4 <- clogit(
+  als ~ proteomic_neuro_explo_NEFL + strata(match) + smoking_2cat_i + bmi,
+  data = bdd_danish_sensi_1_3_4)
+
+bdd_danish_sensi_1_3_4$pred_adjusted_sensi_1_3_4 <- predict(model_adjusted_sensi_1_3_4, type = "lp")
+
+roc_NfL_sensi_1_3_4_adjusted <- 
+  roc(
+    response = bdd_danish_sensi_1_3_4$als, 
+    predictor = bdd_danish_sensi_1_3_4$pred_adjusted_sensi_1_3_4, 
+    direction = "<")
+
+auc(roc_NfL_sensi_1_3_4_adjusted)
+ci.auc(roc_NfL_sensi_1_3_4_adjusted)
+
+youden_NfL_sensi_1_3_4_adjusted <- coords(
+  roc_NfL_sensi_1_3_4_adjusted,
+  x = "best",
+  best.method = "youden",
+  ret = c("threshold", "sensitivity", "specificity"))
+
+youden_NfL_sensi_1_3_4_adjusted
+
+
+### Follow-up > 14.6 years, unadjusted ----
+roc_NfL_sensi_1_3_5 <- roc(
+  response = bdd_danish_sensi_1_3_5$als,
+  predictor = bdd_danish_sensi_1_3_5$proteomic_neuro_explo_NEFL,
+  levels = c(0, 1), 
+  direction = "<")
+
+auc(roc_NfL_sensi_1_3_5)
+ci.auc(roc_NfL_sensi_1_3_5)
+
+youden_NfL_sensi_1_3_5 <- coords(             # youden = J=Se+Sp−1 donc rapporte 3 memes valeurs youden. donc il vaut mieux choisir celle avec la meilleur sensibilité (ne pas rater des ALS) 
+  roc_NfL_sensi_1_3_5,
+  x = "best",
+  best.method = "youden",
+  ret = c("threshold", "sensitivity", "specificity")) |>
+  as.data.frame()
+
+youden_best_NfL_sensi_1_3_5 <- 
+  youden_NfL_sensi_1_3_5 |>
+  slice_max(sensitivity, n = 1)
+
+
+
+### Follow-up > 14.6 years, adjusted ----
+model_adjusted_sensi_1_3_5 <- clogit(
+  als ~ proteomic_neuro_explo_NEFL + strata(match) + smoking_2cat_i + bmi,
+  data = bdd_danish_sensi_1_3_5)
+
+bdd_danish_sensi_1_3_5$pred_adjusted_sensi_1_3_5 <- predict(model_adjusted_sensi_1_3_5, type = "lp")
+
+roc_NfL_sensi_1_3_5_adjusted <- 
+  roc(
+    response = bdd_danish_sensi_1_3_5$als, 
+    predictor = bdd_danish_sensi_1_3_5$pred_adjusted_sensi_1_3_5, 
+    direction = "<")
+
+auc(roc_NfL_sensi_1_3_5_adjusted)
+ci.auc(roc_NfL_sensi_1_3_5_adjusted)
+
+youden_NfL_sensi_1_3_5_adjusted <- coords(
+  roc_NfL_sensi_1_3_5_adjusted,
+  x = "best",
+  best.method = "youden",
+  ret = c("threshold", "sensitivity", "specificity"))
+
+youden_NfL_sensi_1_3_5_adjusted
+
+
+
+
+#### unadjusted_color ----
+label_main_analysis <- 
+  paste0("All cases and controls\n", 
+         "AUC = ", round(auc(roc_NfL_all), 2), 
+         "\nOptimal NfL cut-off: ", round(youden_best_NfL_all["threshold"], 2), 
+         "\n(sensitivity: ", round(youden_best_NfL_all["sensitivity"], 2), 
+         " and specificity: ", round(youden_best_NfL_all["specificity"], 2), ")\n")
+
+label_sensi_2 <- 
+  paste0("Years to ALS diagnosis < 5 years\n", 
+         "AUC = ", round(auc(roc_NfL_sensi_2), 2), 
+         "\nOptimal NfL cut-off: ", round(youden_best_NfL_sensi_2["threshold"], 2), 
+         "\n(sensitivity: ", round(youden_best_NfL_sensi_2["sensitivity"], 2), 
+         " and specificity: ", round(youden_best_NfL_sensi_2["specificity"], 2), ")\n")
+
+label_sensi_1_3_4 <- 
+  paste0("Years to ALS diagnosis between 5-14.6 years\n", 
+         "AUC = ", round(auc(roc_NfL_sensi_1_3_4), 2), 
+         "\nOptimal NfL cut-off: ", round(youden_best_NfL_sensi_1_3_4["threshold"], 2), 
+         "\n(sensitivity: ", round(youden_best_NfL_sensi_1_3_4["sensitivity"], 2), 
+         " and specificity: ", round(youden_best_NfL_sensi_1_3_4["specificity"], 2), ")\n")
+
+label_sensi_1_3_5 <- 
+  paste0("Years to ALS diagnosis > 14.6 years\n", 
+         "AUC = ", round(auc(roc_NfL_sensi_1_3_5), 2), 
+         "\nOptimal NfL cut-off: ", round(youden_best_NfL_sensi_1_3_5["threshold"], 2), 
+         "\n(sensitivity: ", round(youden_best_NfL_sensi_1_3_5["sensitivity"], 2), 
+         " and specificity: ", round(youden_best_NfL_sensi_1_3_5["specificity"], 2), ")\n")
+
+
+
+figure_3_a <- ggroc(
+  list(
+    #label_main_analysis = roc_NfL_all_adjusted,
+    label_sensi_2 = roc_NfL_sensi_2_adjusted
+    #label_sensi_1_3_4 = roc_NfL_sensi_1_3_4_adjusted,
+    #label_sensi_1_3_5 = roc_NfL_sensi_1_3_5_adjusted
+    ) |>
+    setNames(c(
+      #label_main_analysis,
+      label_sensi_2
+      #label_sensi_1_3_4,
+      #label_sensi_1_3_5
+      )),
+  legacy.axes = TRUE,
+  aes = c("color"), 
+  linewidth = 2) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed",
+    color = "grey50") +
+  labs(
+    x = "1 − Specificity",
+    y = "Sensitivity", 
+    color = "") +
+  scale_color_manual(values = setNames(c("#F8766D"),
+                                       names(list(
+                                         #label_main_analysis = roc_NfL_all_adjusted,
+                                         label_sensi_2 = roc_NfL_sensi_2_adjusted
+                                         #label_sensi_1_3_4 = roc_NfL_sensi_1_3_4_adjusted, 
+                                         #label_sensi_1_3_5 = roc_NfL_sensi_1_3_5_adjusted
+                                       ) |>
+                                         setNames(c(
+                                           #label_main_analysis,
+                                           label_sensi_2
+                                           #label_sensi_1_3_4, 
+                                           #label_sensi_1_3_5
+                                         ))))) +
+  theme_lucid() +
+  theme(axis.title = element_text(size = 20, color = "black", face = "bold"),
+        axis.text = element_text(size = 20, color = "black", face = "bold"), 
+        legend.text = element_text(size = 20, color = "black", face = "bold"), 
+        legend.position = "none") +
+  guides(color = guide_legend(nrow = 2, byrow = TRUE)) 
+
+figure_3_b <- ggroc(
+  list(
+    #label_main_analysis = roc_NfL_all_adjusted,
+    label_sensi_2 = roc_NfL_sensi_2_adjusted, 
+    label_sensi_1_3_4 = roc_NfL_sensi_1_3_4_adjusted
+    #label_sensi_1_3_5 = roc_NfL_sensi_1_3_5_adjusted
+  ) |>
+    setNames(c(
+      #label_main_analysis,
+      label_sensi_2, 
+      label_sensi_1_3_4
+      #label_sensi_1_3_5
+    )),
+  legacy.axes = TRUE,
+  aes = c("color"), 
+  linewidth = 2) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed",
+    color = "grey50") +
+  labs(
+    x = "1 − Specificity",
+    y = "Sensitivity", 
+    color = "") +
+  scale_color_manual(values = setNames(c("#F8766D", "#00BFC4"),
+                                       names(list(
+                                         #label_main_analysis = roc_NfL_all_adjusted,
+                                         label_sensi_2 = roc_NfL_sensi_2_adjusted, 
+                                         label_sensi_1_3_4 = roc_NfL_sensi_1_3_4_adjusted
+                                         #label_sensi_1_3_5 = roc_NfL_sensi_1_3_5_adjusted
+                                       ) |>
+                                         setNames(c(
+                                           #label_main_analysis,
+                                           label_sensi_2, 
+                                           label_sensi_1_3_4
+                                           #label_sensi_1_3_5
+                                         ))))) +
+  theme_lucid() +
+  theme(axis.title = element_text(size = 20, color = "black", face = "bold"),
+        axis.text = element_text(size = 20, color = "black", face = "bold"), 
+        legend.text = element_text(size = 20, color = "black", face = "bold"), 
+        legend.position = "none") +
+  guides(color = guide_legend(nrow = 2, byrow = TRUE)) 
+
+figure_3_c <- ggroc(
+  list(
+    #label_main_analysis = roc_NfL_all_adjusted,
+    label_sensi_2 = roc_NfL_sensi_2_adjusted, 
+    label_sensi_1_3_4 = roc_NfL_sensi_1_3_4_adjusted, 
+    label_sensi_1_3_5 = roc_NfL_sensi_1_3_5_adjusted
+  ) |>
+    setNames(c(
+      #label_main_analysis,
+      label_sensi_2, 
+      label_sensi_1_3_4, 
+      label_sensi_1_3_5
+    )),
+  legacy.axes = TRUE,
+  aes = c("color"), 
+  linewidth = 2) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed",
+    color = "grey50") +
+  labs(
+    x = "1 − Specificity",
+    y = "Sensitivity", 
+    color = "") +
+  scale_color_manual(values = setNames(c("#F8766D", "#00BFC4", "#7CAE00"),
+                                       names(list(
+                                         #label_main_analysis = roc_NfL_all_adjusted,
+                                         label_sensi_2 = roc_NfL_sensi_2_adjusted, 
+                                         label_sensi_1_3_4 = roc_NfL_sensi_1_3_4_adjusted, 
+                                         label_sensi_1_3_5 = roc_NfL_sensi_1_3_5_adjusted
+                                       ) |>
+                                         setNames(c(
+                                           #label_main_analysis,
+                                           label_sensi_2, 
+                                           label_sensi_1_3_4, 
+                                           label_sensi_1_3_5
+                                         ))))) +
+  theme_lucid() +
+  theme(axis.title = element_text(size = 20, color = "black", face = "bold"),
+        axis.text = element_text(size = 20, color = "black", face = "bold"), 
+        legend.text = element_text(size = 20, color = "black", face = "bold"), 
+        legend.position = "none") +
+  guides(color = guide_legend(nrow = 2, byrow = TRUE)) 
+
+
+
+## Figure 4 ----
+n_diseases <- length(unique(bdd_danish$c_diag_name)) - 1
+diag_levels <- setdiff(unique(bdd_danish$c_diag_name), "None")
+
+figure_4 <- bdd_danish |>
+  filter(match != 159) |>
+  mutate(als_label = factor(als, levels = c(0, 1), labels = c("Controls", "Cases"))) |>
+  ggplot(aes(x = als_label, y = proteomic_neuro_explo_NEFL)) +
+  geom_violin(fill = "grey95", color = "grey50", alpha = 0.5, linewidth = 0.8) +
+  geom_boxplot(width = 0.1, color = "grey30", outlier.shape = NA,
+               alpha = 0.5, linewidth = 0.9) +
+  geom_jitter(aes(color = c_diag_name, alpha = c_diag_name),
+              width = 0.15, size = 3.5) +
+  coord_cartesian(ylim = c(1, 5.1)) +
+  scale_color_manual(values = c("None" = "grey30",
+                                setNames(brewer.pal(min(n_diseases, 9), "Set1"),
+                                         diag_levels))) +
+  scale_alpha_manual(
+    values = c("None" = 0.25, setNames(rep(1, n_diseases), diag_levels)),
+    guide = "none") +
+  guides(color = guide_legend(override.aes = list(size = 5, alpha = 1))) +
+  theme_minimal(base_size = 20) +
+  theme(
+    axis.title.x = element_text(size = 22, face = "bold", margin = ggplot2::margin(t = 10)),
+    axis.title.y = element_text(size = 22, face = "bold", margin = ggplot2::margin(r = 10)),
+    axis.text    = element_text(size = 20, colour = "black"),
+    legend.title = element_text(size = 18, face = "bold"),
+    legend.text  = element_text(size = 16),
+    legend.key.height = unit(1.2, "lines"),
+    panel.grid.minor = element_blank(),
+    plot.margin = ggplot2::margin(10, 15, 10, 10)
+  ) +
+  labs(
+    x = "ALS",
+    y = "Neurofilament light polypeptide (NPX)",
+    color = "Other neurological diagnoses")
+
+rm(n_diseases, diag_levels)
+
+
+
+
+ggsave(                                                                         # Forest plots of logistic regressions results (ALS risk)
+  "~/Documents/POP_ALS_2025_02_03/2_output/Oral presentations/7. ALS and MND international meeting Amsterdam 2026/figure_1.tiff",
+  figure_1,
+  height = 7,
+  width = 10,
+  units = "in", 
+  dpi = 300,
+  device = "tiff")
+
+ggsave(                                                                         # LOESS curve of NfL ratios depending on time to diagnosis
+  "~/Documents/POP_ALS_2025_02_03/2_output/Oral presentations/7. ALS and MND international meeting Amsterdam 2026/figure_2.tiff",
+  figure_2,
+  height = 5,
+  width = 8,
+  units = "in", 
+  dpi = 300,
+  device = "tiff")
+
+ggsave(                                                                         # AUC curve
+  "~/Documents/POP_ALS_2025_02_03/2_output/Oral presentations/7. ALS and MND international meeting Amsterdam 2026/figure_3_a.tiff",
+  figure_3_a,
+  height = 7,
+  width = 11,
+  units = "in", 
+  dpi = 300,
+  device = "tiff")
+
+ggsave(                                                                         # AUC curve
+  "~/Documents/POP_ALS_2025_02_03/2_output/Oral presentations/7. ALS and MND international meeting Amsterdam 2026/figure_3_b.tiff",
+  figure_3_b,
+  height = 7,
+  width = 11,
+  units = "in", 
+  dpi = 300,
+  device = "tiff")
+
+ggsave(                                                                         # AUC curve
+  "~/Documents/POP_ALS_2025_02_03/2_output/Oral presentations/7. ALS and MND international meeting Amsterdam 2026/figure_3_c.tiff",
+  figure_3_c,
+  height = 7,
+  width = 11,
+  units = "in", 
+  dpi = 300,
+  device = "tiff")
+
+
+ggsave(
+  "~/Documents/POP_ALS_2025_02_03/2_output/Oral presentations/7. ALS and MND international meeting Amsterdam 2026/figure_4_ppt.png",
+  figure_4,
+  width = 12, height = 6.75, units = "in", dpi = 300, bg = "white")
+

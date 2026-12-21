@@ -1,175 +1,217 @@
 # Aline Davias
 # July 08, 2026
-# Analysis of proteomic levels depending on POPs exposure
+# Analysis of proteomic levels depending on POPs exposure and mediation analyses
 
 # Data loading - package loading ----
 source("~/Documents/POP_ALS_2025_02_03/1_codes/1_data_loading.R")
 
 # Préparation des données ----
 bdd_danish <- bdd_danish |>
-  mutate(across(all_of(c(POPs_group, POPs_included)),                           # creation of standardized log-exposures
+  mutate(across(all_of(c(POPs_group, POPs_included)),                           # log-exposures standardisées (_sd)
                 ~as.numeric(scale(log(.x))),
-                .names = "{.col}_sd"))  
+                .names = "{.col}_sd"))
 
-# Préparation des combinaisons de variables ----
+bdd_danish <- bdd_danish |>
+  mutate(across(all_of(POPs_group),                                             # exposures brutes standardisées (_z)
+                ~as.numeric(scale(.x)),
+                .names = "{.col}_z"))
+
+# PARTIE 1 : Associations entre POPs et proteins ----
+
+## Paramètres ----
+outlier_k <- 4                                                                  # seuil |z| (sur l'exposition brute) pour la sensibilité sans outliers
+lm_suffix <- "_sd"                                                              # échelle des lm : "_sd" = log-SD ; "_z" = SD des valeurs brutes
+lm_scale_text <- if (lm_suffix == "_sd") "log-transformed" else "untransformed"
+
+## Covariables ----
+cov_base       <- "sex + baseline_age + as.factor(als)"
+cov_adj        <- paste(cov_base, "smoking_2cat_i + bmi + fS_Kol + marital_status_2cat_i + education_i", sep = " + ")
+
+cov_base_nosex <- "baseline_age + as.factor(als)"                               # sensibilité par sexe : pas d'ajustement sur sex
+cov_adj_nosex  <- paste(cov_base_nosex, "smoking_2cat_i + bmi + fS_Kol + marital_status_2cat_i + education_i", sep = " + ")
+
+cov_base_noals <- "sex + baseline_age"                                          # sensibilité par statut ALS : pas d'ajustement sur als
+cov_adj_noals  <- paste(cov_base_noals, "smoking_2cat_i + bmi + fS_Kol + marital_status_2cat_i + education_i", sep = " + ")
+
+## Fonctions utilitaires ----
+remove_outlier_sets <- function(expo, data = bdd_danish) {                      # exclusion du set entier si un membre est outlier
+  z_expo <- as.numeric(scale(data[[expo]]))
+  sets_outliers <- unique(data$match[which(abs(z_expo) > outlier_k)])
+  data[!(data$match %in% sets_outliers), ]
+}
+
+fit_lm_term <- function(expo, out, covs, data, analysis_name, model_name) {     # lm + extraction du terme d'exposition
+  terme <- paste0(expo, lm_suffix)
+  formule <- as.formula(paste0(out, " ~ ", terme, " + ", covs))
+  lm(formule, data = data) |> 
+    tidy(conf.int = TRUE) |> 
+    filter(term == terme) |> 
+    mutate(analysis = analysis_name, 
+           model = model_name)
+}
+
+## Préparation des combinaisons de variables ----
 analysis_grid_uni <- expand_grid(
-  exposure = POPs_group_sd,
-  outcome = proteomic)
+  exposure = POPs_group,
+  outcome = proteomic)                                                          
 
-analysis_grid_copol <- tibble(outcome = proteomic)
+analysis_grid_copol <- tibble(outcome = proteomic)                            
 
-# Automatisation  ----
-main_results_uni <- analysis_grid_uni |>
+
+## 1A. MODELES GAM (EDF, p-value du lissé) ----
+main_results_gam_uni <- analysis_grid_uni |>
   mutate(
     # base model main             
     base_model = map2(exposure, outcome, function(exp, out) {
-      formule <- as.formula(paste0(out, " ~ ", exp, " + as.factor(als) + birth_year + sex"))
-      lm(formule, data = bdd_danish) |> 
-        tidy(conf.int = TRUE) |> 
-        filter(term == exp) |> 
+      formule <- as.formula(paste0(out, " ~ s(", exp, ") + ", cov_base))
+      mgcv::gam(formule, data = bdd_danish, method = "REML") |> 
+        tidy(parametric = FALSE) |> 
+        filter(term == paste0("s(", exp, ")")) |> 
         mutate(analysis = "main", 
                model = "base")}),
     
     # adjusted model main
     adjusted_model = map2(exposure, outcome, function(exp, out) {
-      formule <- as.formula(paste0(out, " ~ ", exp, "  + as.factor(als) + birth_year + sex + smoking_2cat_i + bmi"))
-      lm(formule, data = bdd_danish) |> 
-        tidy(conf.int = TRUE) |> 
-        filter(term == exp) |> 
+      formule <- as.formula(paste0(out, " ~ s(", exp, ") + ", cov_adj))
+      mgcv::gam(formule, data = bdd_danish, method = "REML") |> 
+        tidy(parametric = FALSE) |> 
+        filter(term == paste0("s(", exp, ")")) |> 
         mutate(analysis = "main", 
                model = "adjusted")}), 
     
     # base model sensi sex female 
     base_model_sensi_sex_f = map2(exposure, outcome, function(exp, out) {
-      formule <- as.formula(paste0(out, " ~ ", exp, " + as.factor(als) + birth_year"))
-      lm(formule, data = bdd_danish |> filter(sex == "Female")) |> 
-        tidy(conf.int = TRUE) |> 
-        filter(term == exp) |> 
+      formule <- as.formula(paste0(out, " ~ s(", exp, ") + ", cov_base_nosex))
+      mgcv::gam(formule, data = bdd_danish |> filter(sex == "Female"), method = "REML") |> 
+        tidy(parametric = FALSE) |> 
+        filter(term == paste0("s(", exp, ")")) |> 
         mutate(analysis = "sensi_sex_f", 
                model = "base")}),
     
     # adjusted model sensi sex female 
     adjusted_model_sensi_sex_f = map2(exposure, outcome, function(exp, out) {
-      formule <- as.formula(paste0(out, " ~ ", exp, "  + as.factor(als) + birth_year + smoking_2cat_i + bmi"))
-      lm(formule, data = bdd_danish |> filter(sex == "Female")) |> 
-        tidy(conf.int = TRUE) |> 
-        filter(term == exp) |> 
+      formule <- as.formula(paste0(out, " ~ s(", exp, ") + ", cov_adj_nosex))
+      mgcv::gam(formule, data = bdd_danish |> filter(sex == "Female"), method = "REML") |> 
+        tidy(parametric = FALSE) |> 
+        filter(term == paste0("s(", exp, ")")) |> 
         mutate(analysis = "sensi_sex_f", 
                model = "adjusted")}), 
     
     # base model sensi sex male 
     base_model_sensi_sex_m = map2(exposure, outcome, function(exp, out) {
-      formule <- as.formula(paste0(out, " ~ ", exp, " + as.factor(als) + birth_year"))
-      lm(formule, data = bdd_danish |> filter(sex == "Male")) |> 
-        tidy(conf.int = TRUE) |> 
-        filter(term == exp) |> 
+      formule <- as.formula(paste0(out, " ~ s(", exp, ") + ", cov_base_nosex))
+      mgcv::gam(formule, data = bdd_danish |> filter(sex == "Male"), method = "REML") |> 
+        tidy(parametric = FALSE) |> 
+        filter(term == paste0("s(", exp, ")")) |> 
         mutate(analysis = "sensi_sex_m", 
                model = "base")}),
     
     # adjusted model sensi sex male 
     adjusted_model_sensi_sex_m = map2(exposure, outcome, function(exp, out) {
-      formule <- as.formula(paste0(out, " ~ ", exp, "  + as.factor(als) + birth_year + smoking_2cat_i + bmi"))
-      lm(formule, data = bdd_danish |> filter(sex == "Male")) |> 
-        tidy(conf.int = TRUE) |> 
-        filter(term == exp) |> 
+      formule <- as.formula(paste0(out, " ~ s(", exp, ") + ", cov_adj_nosex))
+      mgcv::gam(formule, data = bdd_danish |> filter(sex == "Male"), method = "REML") |> 
+        tidy(parametric = FALSE) |> 
+        filter(term == paste0("s(", exp, ")")) |> 
         mutate(analysis = "sensi_sex_m", 
                model = "adjusted")}), 
     
     # base model sensi als cases 
     base_model_sensi_als_cases = map2(exposure, outcome, function(exp, out) {
-      formule <- as.formula(paste0(out, " ~ ", exp, " + birth_year + sex"))
-      lm(formule, data = bdd_danish |> filter(als == 1)) |> 
-        tidy(conf.int = TRUE) |> 
-        filter(term == exp) |> 
+      formule <- as.formula(paste0(out, " ~ s(", exp, ") + ", cov_base_noals))
+      mgcv::gam(formule, data = bdd_danish |> filter(als == 1), method = "REML") |> 
+        tidy(parametric = FALSE) |> 
+        filter(term == paste0("s(", exp, ")")) |> 
         mutate(analysis = "sensi_als_cases", 
                model = "base")}),
     
     # adjusted model sensi als cases 
     adjusted_model_sensi_als_cases = map2(exposure, outcome, function(exp, out) {
-      formule <- as.formula(paste0(out, " ~ ", exp, " + birth_year + sex + smoking_2cat_i + bmi"))
-      lm(formule, data = bdd_danish |> filter(als == 1)) |> 
-        tidy(conf.int = TRUE) |> 
-        filter(term == exp) |> 
+      formule <- as.formula(paste0(out, " ~ s(", exp, ") + ", cov_adj_noals))
+      mgcv::gam(formule, data = bdd_danish |> filter(als == 1), method = "REML") |> 
+        tidy(parametric = FALSE) |> 
+        filter(term == paste0("s(", exp, ")")) |> 
         mutate(analysis = "sensi_als_cases", 
                model = "adjusted")}), 
     
-    
     # base model sensi als controls  
     base_model_sensi_als_controls = map2(exposure, outcome, function(exp, out) {
-      formule <- as.formula(paste0(out, " ~ ", exp, " + birth_year + sex"))
-      lm(formule, data = bdd_danish |> filter(als == 0)) |> 
-        tidy(conf.int = TRUE) |> 
-        filter(term == exp) |> 
+      formule <- as.formula(paste0(out, " ~ s(", exp, ") + ", cov_base_noals))
+      mgcv::gam(formule, data = bdd_danish |> filter(als == 0), method = "REML") |> 
+        tidy(parametric = FALSE) |> 
+        filter(term == paste0("s(", exp, ")")) |> 
         mutate(analysis = "sensi_als_controls", 
                model = "base")}),
     
-    # adjusted model sensi als controls 
+    # adjusted model sensi als controls (= modèle A -> B pour la médiation)
     adjusted_model_sensi_als_controls = map2(exposure, outcome, function(exp, out) {
-      formule <- as.formula(paste0(out, " ~ ", exp, " + birth_year + sex + smoking_2cat_i + bmi"))
-      lm(formule, data = bdd_danish |> filter(als == 0)) |> 
-        tidy(conf.int = TRUE) |> 
-        filter(term == exp) |> 
+      formule <- as.formula(paste0(out, " ~ s(", exp, ") + ", cov_adj_noals))
+      mgcv::gam(formule, data = bdd_danish |> filter(als == 0), method = "REML") |> 
+        tidy(parametric = FALSE) |> 
+        filter(term == paste0("s(", exp, ")")) |> 
         mutate(analysis = "sensi_als_controls", 
-               model = "adjusted")
-
-    })) |> 
+               model = "adjusted")}),
+    
+    # base model sensi outliers
+    base_model_sensi_outliers = map2(exposure, outcome, function(exp, out) {
+      formule <- as.formula(paste0(out, " ~ s(", exp, ") + ", cov_base))
+      mgcv::gam(formule, data = remove_outlier_sets(exp), method = "REML") |> 
+        tidy(parametric = FALSE) |> 
+        filter(term == paste0("s(", exp, ")")) |> 
+        mutate(analysis = "sensi_outliers", 
+               model = "base")}),
+    
+    # adjusted model sensi outliers
+    adjusted_model_sensi_outliers = map2(exposure, outcome, function(exp, out) {
+      formule <- as.formula(paste0(out, " ~ s(", exp, ") + ", cov_adj))
+      mgcv::gam(formule, data = remove_outlier_sets(exp), method = "REML") |> 
+        tidy(parametric = FALSE) |> 
+        filter(term == paste0("s(", exp, ")")) |> 
+        mutate(analysis = "sensi_outliers", 
+               model = "adjusted")})) |>
   pivot_longer(
     cols = c(base_model, adjusted_model, 
              base_model_sensi_sex_f, adjusted_model_sensi_sex_f, 
              base_model_sensi_sex_m, adjusted_model_sensi_sex_m, 
              base_model_sensi_als_cases, adjusted_model_sensi_als_cases, 
-             base_model_sensi_als_controls, adjusted_model_sensi_als_controls), 
+             base_model_sensi_als_controls, adjusted_model_sensi_als_controls, 
+             base_model_sensi_outliers, adjusted_model_sensi_outliers), 
     names_to = NULL, 
     values_to = "model_summary") |>
   unnest(model_summary) |>
   select(-term)
 
+### GAM copollutant (adjusted uniquement, pas de sensibilité outliers) ----
+copollutant_formula <- paste0("s(", setdiff(POPs_group, "PCB_4"), ")", collapse = " + ")
 
-
-copollutant_formula <- paste(setdiff(POPs_group_sd, "PCB_4_sd"), collapse = " + ")
-
-main_results_copol <- analysis_grid_copol |>
+main_results_gam_copol <- analysis_grid_copol |>
   mutate(
-    # base model copollutant
-    base_model = map(outcome, function(out) {
-      formule <- as.formula(paste0(out, " ~ ", copollutant_formula, " + as.factor(als) + birth_year + sex"))
-      lm(formule, data = bdd_danish) |> 
-        tidy(conf.int = TRUE) |> 
-        filter(term %in% setdiff(POPs_group_sd, "PCB_4_sd")) |> 
-        rename(exposure = term) |> 
-        mutate(analysis = "copollutant", model = "base")
-    }),
-    
-    # adjusted model copollutant
     adjusted_model = map(outcome, function(out) {
-      formule <- as.formula(paste0(out, " ~ ", copollutant_formula, " + as.factor(als) + birth_year + sex + smoking_2cat_i + bmi"))
-      lm(formule, data = bdd_danish) |> 
-        tidy(conf.int = TRUE) |> 
-        filter(term %in% setdiff(POPs_group_sd, "PCB_4_sd")) |> 
-        rename(exposure = term) |> 
+      formule <- as.formula(paste0(out, " ~ ", copollutant_formula, " + ", cov_adj))
+      mgcv::gam(formule, data = bdd_danish, method = "REML") |> 
+        tidy(parametric = FALSE) |> 
+        mutate(exposure = str_remove_all(term, "^s\\(|\\)$")) |>               # "s(OCP_HCB)" -> "OCP_HCB"
+        select(-term) |> 
         mutate(analysis = "copollutant", model = "adjusted")
     })) |> 
   pivot_longer(
-    cols = c(base_model, adjusted_model), 
+    cols = c(adjusted_model), 
     names_to = NULL, 
     values_to = "model_summary") |>
   unnest(model_summary)
 
-
-# Correction for mutiple testing (FDR) ----
-main_results <- bind_rows(main_results_uni, main_results_copol) |>
+### FDR et mise en forme (GAM) ----
+main_results_gam <- bind_rows(main_results_gam_uni, main_results_gam_copol) |>
   group_by(model, analysis) |>
   mutate(q.value_raw = p.adjust(p.value, method = "fdr")) |>
   ungroup() |>
   mutate(
-    estimate_raw = estimate, 
-    estimate = sprintf("%.2f", estimate),
-    conf.low = sprintf("%.2f", conf.low),
-    conf.high = sprintf("%.2f", conf.high),
+    exposure_raw = exposure,                                                    # noms bruts, nécessaires pour refaire les GAM dans les figures
+    outcome_raw = outcome,
+    edf_raw = edf, 
+    EDF = sprintf("%.1f", edf),
     p.value_raw = p.value, 
     "p-value" = ifelse(p.value < 0.01, "<0.01", number(p.value, accuracy = 0.01, decimal.mark = ".")), 
     "FDR-corrected p-value" = ifelse(q.value_raw < 0.01, "<0.01", number(q.value_raw, accuracy = 0.01, decimal.mark = ".")), 
-    "95% CI" = paste(conf.low, ", ", conf.high, sep = ''), 
     is_q_significant = if_else(q.value_raw < 0.05, "FDR-corrected p-value < 0.05", "FDR-corrected p-value ≥ 0.05"),
     is_p_significant = if_else(p.value_raw < 0.05, "p-value < 0.05", "p-value ≥ 0.05"),
     outcome_group = case_when(str_detect(outcome, 'proteomic_immun_res') ~ "Immune response", 
@@ -177,15 +219,14 @@ main_results <- bind_rows(main_results_uni, main_results_copol) |>
                               str_detect(outcome, 'proteomic_neuro_explo') ~ "Neuro-exploratory"), 
     outcome = str_replace(outcome, "proteomic_metabolism_|proteomic_neuro_explo_|proteomic_immun_res_", ""), 
     exposure_group = fct_recode(exposure, 
-                                "OCP" = "OCP_HCB_sd",
-                                "OCP" = "OCP_β_HCH_sd",
-                                "PCB" = "PCB_4_sd",
-                                "PCB" = "PCB_DL_sd",
-                                "PCB" = "PCB_NDL_sd",
-                                "OCP" = "Σchlordane_sd",
-                                "OCP" = "ΣDDT_sd",
-                                "PBDE" = "ΣPBDE_sd"), 
-    exposure = str_replace(exposure, "_sd", ""), 
+                                "OCP" = "OCP_HCB",
+                                "OCP" = "OCP_β_HCH",
+                                "PCB" = "PCB_4",
+                                "PCB" = "PCB_DL",
+                                "PCB" = "PCB_NDL",
+                                "OCP" = "Σchlordane",
+                                "OCP" = "ΣDDT",
+                                "PBDE" = "ΣPBDE"), 
     exposure = fct_recode(exposure, 
                           "HCB" = "OCP_HCB",
                           "β-HCH" = "OCP_β_HCH",
@@ -193,168 +234,317 @@ main_results <- bind_rows(main_results_uni, main_results_copol) |>
                           "PCB-DL" = "PCB_DL",
                           "PCB-NDL" = "PCB_NDL")) |>
   select(
-    analysis, 
-    model,
-    exposure_group, exposure,
-    outcome_group, outcome,
-    Beta = estimate, estimate_raw,      
-    conf.low, conf.high, "95% CI", 
+    analysis, model,
+    exposure_group, exposure, exposure_raw,
+    outcome_group, outcome, outcome_raw,
+    EDF, edf_raw, statistic,      
     "p-value", p.value_raw, 
     "FDR-corrected p-value", q.value_raw, 
     is_p_significant, is_q_significant)
 
+rm(main_results_gam_uni, main_results_gam_copol, copollutant_formula)
 
-rm(analysis_grid_uni, analysis_grid_copol, copollutant_formula, main_results_uni, main_results_copol)
 
-# Visualisation ----
-# main_results |> 
-#   filter(q.value_raw <0.05) |> 
-#   filter(model == "adjusted") |> 
-#   View()
-# main_results |> 
-#   filter(outcome == "NEFL") |> 
-#   filter(model == "adjusted") |> 
-#   filter(p.value_raw <0.05) |> 
-#   View()
+## 1B. MODELES LINEAIRES (Beta, IC) ----
+main_results_lm_uni <- analysis_grid_uni |>
+  mutate(
+    base_model = map2(exposure, outcome, function(expo, out) {
+      fit_lm_term(expo, out, cov_base, bdd_danish, "main", "base")}),
+    
+    adjusted_model = map2(exposure, outcome, function(expo, out) {
+      fit_lm_term(expo, out, cov_adj, bdd_danish, "main", "adjusted")}),
+    
+    base_model_sensi_sex_f = map2(exposure, outcome, function(expo, out) {
+      fit_lm_term(expo, out, cov_base_nosex, bdd_danish |> filter(sex == "Female"), "sensi_sex_f", "base")}),
+    
+    adjusted_model_sensi_sex_f = map2(exposure, outcome, function(expo, out) {
+      fit_lm_term(expo, out, cov_adj_nosex, bdd_danish |> filter(sex == "Female"), "sensi_sex_f", "adjusted")}),
+    
+    base_model_sensi_sex_m = map2(exposure, outcome, function(expo, out) {
+      fit_lm_term(expo, out, cov_base_nosex, bdd_danish |> filter(sex == "Male"), "sensi_sex_m", "base")}),
+    
+    adjusted_model_sensi_sex_m = map2(exposure, outcome, function(expo, out) {
+      fit_lm_term(expo, out, cov_adj_nosex, bdd_danish |> filter(sex == "Male"), "sensi_sex_m", "adjusted")}),
+    
+    base_model_sensi_als_cases = map2(exposure, outcome, function(expo, out) {
+      fit_lm_term(expo, out, cov_base_noals, bdd_danish |> filter(als == 1), "sensi_als_cases", "base")}),
+    
+    adjusted_model_sensi_als_cases = map2(exposure, outcome, function(expo, out) {
+      fit_lm_term(expo, out, cov_adj_noals, bdd_danish |> filter(als == 1), "sensi_als_cases", "adjusted")}),
+    
+    base_model_sensi_als_controls = map2(exposure, outcome, function(expo, out) {
+      fit_lm_term(expo, out, cov_base_noals, bdd_danish |> filter(als == 0), "sensi_als_controls", "base")}),
+    
+    adjusted_model_sensi_als_controls = map2(exposure, outcome, function(expo, out) {
+      fit_lm_term(expo, out, cov_adj_noals, bdd_danish |> filter(als == 0), "sensi_als_controls", "adjusted")}),
+    
+    base_model_sensi_outliers = map2(exposure, outcome, function(expo, out) {
+      fit_lm_term(expo, out, cov_base, remove_outlier_sets(expo), "sensi_outliers", "base")}),
+    
+    adjusted_model_sensi_outliers = map2(exposure, outcome, function(expo, out) {
+      fit_lm_term(expo, out, cov_adj, remove_outlier_sets(expo), "sensi_outliers", "adjusted")})) |> 
+  pivot_longer(
+    cols = c(base_model, adjusted_model, 
+             base_model_sensi_sex_f, adjusted_model_sensi_sex_f, 
+             base_model_sensi_sex_m, adjusted_model_sensi_sex_m, 
+             base_model_sensi_als_cases, adjusted_model_sensi_als_cases, 
+             base_model_sensi_als_controls, adjusted_model_sensi_als_controls, 
+             base_model_sensi_outliers, adjusted_model_sensi_outliers), 
+    names_to = NULL, 
+    values_to = "model_summary") |>
+  unnest(model_summary) |>
+  select(-term)
 
-## POPs_sd_proteomic_table ----
-POPs_sd_proteomic_table <-                                                       # select both base and adjusted results
-  main_results |>
-  filter(analysis == "main" & 
-           model %in% c("base", "adjusted")) |>            
-  group_by(exposure, outcome) |>                                                      # select explanatory vars significant                
-  filter(any(q.value_raw < 0.05, na.rm = TRUE)) |>                     
+### lm copollutant (adjusted uniquement) : tous les sujets + par statut ALS ----
+copollutant_terms_lm <- paste0(setdiff(POPs_group, "PCB_4"), lm_suffix)
+copollutant_formula_lm <- paste(copollutant_terms_lm, collapse = " + ")
+
+fit_lm_copol <- function(out, covs, data, analysis_name) {                      # lm copolluants + extraction des termes d'exposition
+  formule <- as.formula(paste0(out, " ~ ", copollutant_formula_lm, " + ", covs))
+  lm(formule, data = data) |> 
+    tidy(conf.int = TRUE) |> 
+    filter(term %in% copollutant_terms_lm) |> 
+    mutate(exposure = str_remove(term, paste0(lm_suffix, "$"))) |>              # "OCP_HCB_sd" -> "OCP_HCB"
+    select(-term) |> 
+    mutate(analysis = analysis_name, model = "adjusted")
+}
+
+main_results_lm_copol <- analysis_grid_copol |>
+  mutate(
+    adjusted_model = map(outcome, function(out) {
+      fit_lm_copol(out, cov_adj, bdd_danish, "copollutant")}),
+    
+    adjusted_model_als_cases = map(outcome, function(out) {
+      fit_lm_copol(out, cov_adj_noals, bdd_danish |> filter(als == 1), "copollutant_als_cases")}),
+    
+    adjusted_model_als_controls = map(outcome, function(out) {
+      fit_lm_copol(out, cov_adj_noals, bdd_danish |> filter(als == 0), "copollutant_als_controls")})) |> 
+  pivot_longer(
+    cols = c(adjusted_model, adjusted_model_als_cases, adjusted_model_als_controls), 
+    names_to = NULL, 
+    values_to = "model_summary") |>
+  unnest(model_summary)
+
+### FDR et mise en forme (lm) ----
+main_results_lm <- bind_rows(main_results_lm_uni, main_results_lm_copol) |>
+  group_by(model, analysis) |>
+  mutate(q.value_raw = p.adjust(p.value, method = "fdr")) |>
   ungroup() |>
-  select(model, exposure, outcome_group, outcome, Beta, "95% CI", "p-value", "FDR-corrected p-value") |>
-  pivot_wider(names_from = "model", values_from = c("Beta", "95% CI", "p-value", "FDR-corrected p-value")) |>
-  select(exposure, outcome_group, outcome, contains("base"), contains("adjusted")) |>
-  rename("Beta" = "Beta_base", "95% CI" = "95% CI_base", "p-value" = "p-value_base", "FDR-corrected p-value" = "FDR-corrected p-value_base", 
-         "Beta " = "Beta_adjusted", "95% CI " = "95% CI_adjusted", "p-value " = "p-value_adjusted", "FDR-corrected p-value " = "FDR-corrected p-value_adjusted") |>
-  flextable() |>
-  add_footer_lines(
-    "1All models are adjusted for birth year and sex. Adjusted models further account for smoking and body mass index. 
-    2Estimated increase of plasma protein level (NPX) associated with a one standard deviation increase in pre-disease log-transformed POP.
-    3CI: Confidence interval.") |>
-  add_header(
-    "exposure" = "Pre-disease exposures", 
-    "outcome_group" = "Protein groups", 
-    "outcome" = "Proteins", 
-    "Beta" = "Base model", "95% CI" = "Base model", "p-value" = "Base model", "FDR-corrected p-value" = "Base model", 
-    "Beta " = "Adjusted model", "95% CI " = "Adjusted model", "p-value " = "Adjusted model", "FDR-corrected p-value " = "Adjusted model") |>
-  theme_vanilla() |>
-  merge_h(part = "header") |>
-  align(align = "center", part = "all") |>
-  merge_v(j = 1:3) |>
-  bold(j = 1:3, part = "body") |>
-  align(j = 1:3, align = "left", part = "all") |> 
-  merge_at(j = "outcome", part = "header") |>
-  merge_at(j = "exposure", part = "header") |>
-  merge_at(j = "outcome_group", part = "header") |>
-  flextable::font(fontname = "Calibri", part = "all") |> 
-  fontsize(size = 10, part = "all") |>
-  padding(padding.top = 0, padding.bottom = 0, part = "all")
+  mutate(
+    exposure_raw = exposure,
+    outcome_raw = outcome,
+    estimate_raw = estimate,
+    conf.low_raw = conf.low,
+    conf.high_raw = conf.high,
+    Beta = sprintf("%.3f", estimate),
+    "95% CI" = paste(sprintf("%.3f", conf.low), ", ", sprintf("%.3f", conf.high), sep = ''),
+    p.value_raw = p.value, 
+    "p-value" = ifelse(p.value < 0.01, "<0.01", number(p.value, accuracy = 0.01, decimal.mark = ".")), 
+    "FDR-corrected p-value" = ifelse(q.value_raw < 0.01, "<0.01", number(q.value_raw, accuracy = 0.01, decimal.mark = ".")), 
+    is_q_significant = if_else(q.value_raw < 0.05, "FDR-corrected p-value < 0.05", "FDR-corrected p-value ≥ 0.05"),
+    is_p_significant = if_else(p.value_raw < 0.05, "p-value < 0.05", "p-value ≥ 0.05"),
+    outcome_group = case_when(str_detect(outcome, 'proteomic_immun_res') ~ "Immune response", 
+                              str_detect(outcome, 'proteomic_metabolism') ~ "Metabolism", 
+                              str_detect(outcome, 'proteomic_neuro_explo') ~ "Neuro-exploratory"), 
+    outcome = str_replace(outcome, "proteomic_metabolism_|proteomic_neuro_explo_|proteomic_immun_res_", ""), 
+    exposure_group = fct_recode(exposure, 
+                                "OCP" = "OCP_HCB",
+                                "OCP" = "OCP_β_HCH",
+                                "PCB" = "PCB_4",
+                                "PCB" = "PCB_DL",
+                                "PCB" = "PCB_NDL",
+                                "OCP" = "Σchlordane",
+                                "OCP" = "ΣDDT",
+                                "PBDE" = "ΣPBDE"), 
+    exposure = fct_recode(exposure, 
+                          "HCB" = "OCP_HCB",
+                          "β-HCH" = "OCP_β_HCH",
+                          "PCB-4" = "PCB_4",
+                          "PCB-DL" = "PCB_DL",
+                          "PCB-NDL" = "PCB_NDL")) |>
+  select(
+    analysis, model,
+    exposure_group, exposure, exposure_raw,
+    outcome_group, outcome, outcome_raw,
+    Beta, estimate_raw, conf.low_raw, conf.high_raw, "95% CI", 
+    "p-value", p.value_raw, 
+    "FDR-corrected p-value", q.value_raw, 
+    is_p_significant, is_q_significant)
 
-## POPs_sd_proteomic_table_copol ----
-POPs_sd_proteomic_table_copol <-                                                       # select both base and adjusted results
-  main_results |>
-  filter(analysis == "copollutant" & 
-           model %in% c("base", "adjusted")) |>            
-  group_by(exposure, outcome) |>                                                      # select explanatory vars significant                
-  filter(any(q.value_raw < 0.05, na.rm = TRUE)) |>                     
+rm(analysis_grid_uni, analysis_grid_copol, 
+   main_results_lm_uni, main_results_lm_copol, 
+   copollutant_terms_lm, copollutant_formula_lm)
+
+
+## 1C. TABLEAUX FLEXTABLE (lm, filtrés sur p < 0.05) ----
+footer_lm <- paste0(
+  "1All models are adjusted for baseline age and sex (except sex-stratified models), and for ALS status (except ALS-stratified models). ",
+  "Adjusted models further account for smoking, body mass index, cholesterol, marital status and education. 
+    2Estimated change in plasma protein level (NPX) associated with a one standard deviation increase in pre-disease ", lm_scale_text, " POP concentration. 
+    3CI: Confidence interval. Only associations with a raw p-value < 0.05 (in at least one displayed model) are shown. 
+    Green: positive association (p < 0.05); orange: negative association (p < 0.05).")
+
+col_vars   <- c("Beta", "95% CI", "p-value", "FDR-corrected p-value")
+col_green  <- "#CDEBC5"
+col_orange <- "#FDD9B5"
+
+# Fonction : data = main_results_lm filtré ; key = "model" ou "analysis" ; tags = valeurs de key à afficher ; labels = en-têtes
+make_lm_table <- function(data, key, tags, labels, fdr_only = FALSE, note = NULL) {
+  filter_col  <- if (fdr_only) "q.value_raw" else "p.value_raw"                 # critère de filtrage des lignes
+  phrase_p    <- "a raw p-value < 0.05 (in at least one displayed model) are shown."
+  stopifnot(grepl(phrase_p, footer_lm, fixed = TRUE))                           # base R : pas de masquage possible
+  footer_text <- if (fdr_only) {
+    sub(phrase_p, 
+        "an FDR-corrected p-value < 0.05 (in at least one displayed model) are shown; FDR-corrected p-values < 0.05 are in bold.", 
+        footer_lm, fixed = TRUE)
+  } else footer_lm
+  
+  wide <- data |>
+    group_by(exposure, outcome) |>
+    filter(any(.data[[filter_col]] < 0.05, na.rm = TRUE)) |>                    # garde les couples avec au moins un p (ou q) < 0.05
+    ungroup() |>
+    arrange(exposure, outcome_group, outcome) |>
+    select(all_of(key), exposure, outcome_group, outcome, 
+           all_of(col_vars), estimate_raw, p.value_raw, q.value_raw) |>
+    pivot_wider(names_from = all_of(key), 
+                values_from = c(all_of(col_vars), estimate_raw, p.value_raw, q.value_raw))
+  
+  stopifnot("Aucune association ne passe le filtre" = nrow(wide) > 0)
+  
+  col_keys <- c("exposure", "outcome_group", "outcome", 
+                paste0(rep(col_vars, times = length(tags)), "_", rep(tags, each = length(col_vars))))
+  
+  ft <- flextable(wide, col_keys = col_keys) |>
+    set_header_labels(values = as.list(setNames(
+      c("Pre-disease exposures", "Protein groups", "Proteins", rep(col_vars, length(tags))), col_keys))) |>
+    add_header_row(values = c("Pre-disease exposures", "Protein groups", "Proteins", labels), 
+                   colwidths = c(1, 1, 1, rep(length(col_vars), length(tags))), top = TRUE) |>
+    add_footer_lines(c(footer_text, note)) |>
+    theme_vanilla() |>
+    align(align = "center", part = "all") |>
+    merge_v(j = 1:3, part = "body") |>
+    merge_v(j = 1:3, part = "header") |>
+    bold(j = 1:3, part = "body") |>
+    align(j = 1:3, align = "left", part = "all") |> 
+    flextable::font(fontname = "Calibri", part = "all") |> 
+    fontsize(size = 10, part = "all") |>
+    padding(padding.top = 0, padding.bottom = 0, part = "all")
+  
+  # coloration et gras, bloc par bloc
+  for (tg in tags) {
+    p_col <- paste0("p.value_raw_", tg)
+    q_col <- paste0("q.value_raw_", tg)
+    b_col <- paste0("estimate_raw_", tg)
+    cols  <- paste0(col_vars, "_", tg)
+    i_pos <- as.formula(paste0("~ !is.na(`", p_col, "`) & `", p_col, "` < 0.05 & `", b_col, "` > 0"))
+    i_neg <- as.formula(paste0("~ !is.na(`", p_col, "`) & `", p_col, "` < 0.05 & `", b_col, "` < 0"))
+    i_sig <- as.formula(paste0("~ !is.na(`", p_col, "`) & `", p_col, "` < 0.05"))
+    i_q   <- as.formula(paste0("~ !is.na(`", q_col, "`) & `", q_col, "` < 0.05"))
+    ft <- ft |>
+      bg(i = i_pos, j = cols, bg = col_green,  part = "body") |>
+      bg(i = i_neg, j = cols, bg = col_orange, part = "body") |>
+      bold(i = i_sig, j = paste0("p-value_", tg), part = "body")
+    if (fdr_only) ft <- ft |> bold(i = i_q, j = paste0("FDR-corrected p-value_", tg), part = "body")
+  }
+  ft
+}
+
+### POPs_sd_proteomic_table ----
+POPs_sd_proteomic_table <- make_lm_table(
+  data = main_results_lm |> filter(analysis == "main" & model %in% c("base", "adjusted")),
+  key = "model", tags = c("base", "adjusted"), 
+  labels = c("Base model", "Adjusted model"))
+
+### POPs_sd_proteomic_table_copol ----
+POPs_sd_proteomic_table_copol <- make_lm_table(
+  data = main_results_lm |> filter(analysis == "copollutant" & model == "adjusted"),
+  key = "model", tags = "adjusted", 
+  labels = "Copollutant adjusted model")
+
+### POPs_sd_proteomic_table_sensi_sex ----
+POPs_sd_proteomic_table_sensi_sex <- make_lm_table(
+  data = main_results_lm |> filter(analysis %in% c("main", "sensi_sex_m", "sensi_sex_f") & model == "adjusted"),
+  key = "analysis", tags = c("main", "sensi_sex_m", "sensi_sex_f"), 
+  labels = c("Main analysis (N = 498)", "Sensitivity analysis\nMales (N = 303)", "Sensitivity analysis\nFemales (N = 195)"))
+
+### POPs_sd_proteomic_table_sensi_als ----
+POPs_sd_proteomic_table_sensi_als <- make_lm_table(
+  data = main_results_lm |> filter(analysis %in% c("main", "sensi_als_cases", "sensi_als_controls") & model == "adjusted"),
+  key = "analysis", tags = c("main", "sensi_als_cases", "sensi_als_controls"), 
+  labels = c("Main analysis\n(N = 498)", "Sensitivity analysis\nCases (N = 166)", "Sensitivity analysis\nControls (N = 332)"))
+
+### POPs_sd_proteomic_table_sensi_outliers ----
+POPs_sd_proteomic_table_sensi_outliers <- make_lm_table(
+  data = main_results_lm |> filter(analysis %in% c("main", "sensi_outliers") & model == "adjusted"),
+  key = "analysis", tags = c("main", "sensi_outliers"), 
+  labels = c("Main analysis\n(N = 498)", "Sensitivity analysis\nwithout outlier sets"))
+
+
+## 1D. FOREST PLOTS ET VOLCANO PLOTS (lm) ----
+x_label_forest <- paste0("Beta (95% CI), NPX per SD increase in ", lm_scale_text, " exposure")
+exposure_order <- c("PCB-DL", "PCB-NDL", "Σchlordane", "HCB", "ΣDDT", "β-HCH", "ΣPBDE")
+
+### POPs_sd_proteomic_figure_forest ----
+POPs_sd_proteomic_figure_forest <- 
+  main_results_lm |>
+  filter(!exposure %in% c("PCB-4")) |>
+  filter(analysis == "main" & model == "adjusted") |>
+  filter(p.value_raw < 0.05) |>
+  mutate(exposure = fct_relevel(exposure, exposure_order)) |>
+  ggplot(aes(x = estimate_raw, y = outcome, color = is_q_significant)) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "gray50", alpha = 0.7) +
+  geom_pointrange(aes(xmin = conf.low_raw, xmax = conf.high_raw), size = 0.4) +
+  facet_wrap(~ exposure, ncol = 4, scales = "free_y") +
+  scale_color_manual(values = c("FDR-corrected p-value < 0.05" = "firebrick3",
+                                "FDR-corrected p-value ≥ 0.05" = "gray40")) +
+  labs(x = x_label_forest, y = "Proteins", color = NULL) +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom",
+        panel.grid.minor = element_blank(),
+        panel.border = element_rect(color = "gray80", fill = NA, linewidth = 0.5))
+
+### POPs_sd_proteomic_figure_forest_copol ----
+POPs_sd_proteomic_figure_forest_copol <- 
+  main_results_lm |>
+  filter(!exposure %in% c("PCB-4")) |>
+  filter(analysis %in% c("main", "copollutant") & model == "adjusted") |>
+  group_by(exposure, outcome) |>
+  filter(any(analysis == "copollutant" & p.value_raw < 0.05)) |>
   ungroup() |>
-  select(model, exposure, outcome_group, outcome, Beta, "95% CI", "p-value", "FDR-corrected p-value") |>
-  pivot_wider(names_from = "model", values_from = c("Beta", "95% CI", "p-value", "FDR-corrected p-value")) |>
-  select(exposure, outcome_group, outcome, contains("base"), contains("adjusted")) |>
-  rename("Beta" = "Beta_base", "95% CI" = "95% CI_base", "p-value" = "p-value_base", "FDR-corrected p-value" = "FDR-corrected p-value_base", 
-         "Beta " = "Beta_adjusted", "95% CI " = "95% CI_adjusted", "p-value " = "p-value_adjusted", "FDR-corrected p-value " = "FDR-corrected p-value_adjusted") |>
-  flextable() |>
-  add_footer_lines(
-    "1All models are adjusted for birth year and sex. Adjusted models further account for smoking and body mass index. 
-    2Estimated increase of plasma protein level (NPX) associated with a one standard deviation increase in pre-disease log-transformed POP.
-    3CI: Confidence interval.") |>
-  add_header(
-    "exposure" = "Pre-disease exposures", 
-    "outcome_group" = "Protein groups", 
-    "outcome" = "Proteins", 
-    "Beta" = "Base model", "95% CI" = "Base model", "p-value" = "Base model", "FDR-corrected p-value" = "Base model", 
-    "Beta " = "Adjusted model", "95% CI " = "Adjusted model", "p-value " = "Adjusted model", "FDR-corrected p-value " = "Adjusted model") |>
-  theme_vanilla() |>
-  merge_h(part = "header") |>
-  align(align = "center", part = "all") |>
-  merge_v(j = 1:3) |>
-  bold(j = 1:3, part = "body") |>
-  align(j = 1:3, align = "left", part = "all") |> 
-  merge_at(j = "outcome", part = "header") |>
-  merge_at(j = "exposure", part = "header") |>
-  merge_at(j = "outcome_group", part = "header") |>
-  flextable::font(fontname = "Calibri", part = "all") |> 
-  fontsize(size = 10, part = "all") |>
-  padding(padding.top = 0, padding.bottom = 0, part = "all")
+  mutate(exposure = fct_relevel(exposure, exposure_order), 
+         analysis = fct_recode(fct_relevel(analysis, "main", "copollutant"), 
+                               "Unipollutant" = "main", "Copollutant" = "copollutant")) |>
+  ggplot(aes(x = estimate_raw, y = outcome, color = analysis)) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "gray50", alpha = 0.7) +
+  geom_pointrange(aes(xmin = conf.low_raw, xmax = conf.high_raw), size = 0.4, 
+                  position = position_dodge(width = 0.5)) +
+  facet_wrap(~ exposure, ncol = 4, scales = "free_y") +
+  scale_color_manual(values = c("Unipollutant" = "gray40", "Copollutant" = "firebrick3")) +
+  labs(x = x_label_forest, y = "Proteins", color = NULL) +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom",
+        panel.grid.minor = element_blank(),
+        panel.border = element_rect(color = "gray80", fill = NA, linewidth = 0.5))
 
-## POPs_sd_NfL_table ----
-POPs_sd_NfL_table <-                                                       # select both base and adjusted results
-  main_results |>
-  filter(analysis == "main" & 
-           outcome == "NEFL" &   # ou autre prot 
-           model %in% c("base", "adjusted")) |>    
-  mutate(outcome = fct_recode(outcome, "Neurofilament light polypeptide" = "NEFL")) |>        
-  select(model, exposure, outcome, Beta, "95% CI", "p-value", "FDR-corrected p-value") |>
-  pivot_wider(names_from = "model", values_from = c("Beta", "95% CI", "p-value", "FDR-corrected p-value")) |>
-  select(exposure, outcome, contains("base"), contains("adjusted")) |>
-  rename("Beta" = "Beta_base", "95% CI" = "95% CI_base", "p-value" = "p-value_base", "FDR-corrected p-value" = "FDR-corrected p-value_base", 
-         "Beta " = "Beta_adjusted", "95% CI " = "95% CI_adjusted", "p-value " = "p-value_adjusted", "FDR-corrected p-value " = "FDR-corrected p-value_adjusted") |>
-  flextable() |>
-  add_footer_lines(
-    "1All models are adjusted for birth year and sex. Adjusted models further account for smoking and body mass index. 
-    2Estimated increase of plasma protein level (NPX) associated with a one standard deviation increase in pre-disease log-transformed POP.
-    3CI: Confidence interval.") |>
-  add_header(
-    "exposure" = "Pre-disease exposures", 
-    "outcome" = "Protein", 
-    "Beta" = "Base model", "95% CI" = "Base model", "p-value" = "Base model", "FDR-corrected p-value" = "Base model", 
-    "Beta " = "Adjusted model", "95% CI " = "Adjusted model", "p-value " = "Adjusted model", "FDR-corrected p-value " = "Adjusted model") |>
-  theme_vanilla() |>
-  merge_h(part = "header") |>
-  align(align = "center", part = "all") |>
-  merge_v(j = "outcome") |>
-  bold(j = "outcome", part = "body") |>
-  align(j = "outcome", align = "left", part = "all") |> 
-  merge_at(j = "outcome", part = "header") |>
-  merge_v(j = "exposure") |>
-  bold(j = "exposure", part = "body") |>
-  align(j = "exposure", align = "left", part = "all") |> 
-  merge_at(j = "exposure", part = "header") |>
-  flextable::font(fontname = "Calibri", part = "all") |> 
-  fontsize(size = 10, part = "all") |>
-  padding(padding.top = 0, padding.bottom = 0, part = "all")
-
-
-
-## POPs_sd_proteomic_figure ----
+### POPs_sd_proteomic_figure (volcano) ----
 POPs_sd_proteomic_figure <- 
-  main_results |>
+  main_results_lm |>
   filter(analysis == "main" & model == "adjusted") |>
   ggplot(aes(x = estimate_raw, y = -log10(p.value_raw))) +
   geom_point(aes(color = is_q_significant), alpha = 0.6, size = 1.5) +
   geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "gray60", alpha = 0.5) +
   geom_vline(xintercept = 0, linetype = "solid", color = "gray40", alpha = 0.3) +
-  geom_text_repel(
-    aes(label = outcome),
-    size = 2.5,
-    max.overlaps = 20,
-    segment.color = 'grey50') +
+  geom_text_repel(aes(label = outcome), size = 2.5, max.overlaps = 20, segment.color = 'grey50') +
   facet_wrap(~ exposure, scales = "fixed", ncol = 3) +
   scale_color_manual(values = c("FDR-corrected p-value < 0.05" = "firebrick3", 
                                 "FDR-corrected p-value ≥ 0.05" = "black")) +
   labs(x = "Beta", y = "-log10(p-value)") +
   theme_minimal(base_size = 12) +
-  theme(
-    legend.position = "bottom", 
-    legend.title = element_blank())
+  theme(legend.position = "bottom", legend.title = element_blank())
 
-## POPs_sd_proteomic_figure_copol ----
+### POPs_sd_proteomic_figure_copol (volcano) ----
 POPs_sd_proteomic_figure_copol <- 
-  main_results |>
+  main_results_lm |>
   filter(!exposure %in% c("PCB-4")) |>
   filter(analysis %in% c("main", "copollutant") & model == "adjusted") |>
   mutate(analysis = fct_relevel(analysis, "main", "copollutant")) |>
@@ -362,537 +552,367 @@ POPs_sd_proteomic_figure_copol <-
   geom_point(aes(color = is_q_significant), alpha = 0.6, size = 1.5) +
   geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "gray60", alpha = 0.5) +
   geom_vline(xintercept = 0, linetype = "solid", color = "gray40", alpha = 0.3) +
-  geom_text_repel(
-    aes(label = outcome),
-    size = 2.5,
-    max.overlaps = 20,
-    segment.color = 'grey50') +
-  facet_wrap(exposure~analysis, scales = "fixed", ncol = 2, nrow = 7) +
+  geom_text_repel(aes(label = outcome), size = 2.5, max.overlaps = 20, segment.color = 'grey50') +
+  facet_wrap(exposure ~ analysis, scales = "fixed", ncol = 2, nrow = 7) +
   scale_color_manual(values = c("FDR-corrected p-value < 0.05" = "firebrick3", 
                                 "FDR-corrected p-value ≥ 0.05" = "black")) +
   labs(x = "Beta", y = "-log10(p-value)") +
   theme_minimal(base_size = 12) +
-  theme(
-    legend.position = "bottom", 
-    legend.title = element_blank())
+  theme(legend.position = "bottom", legend.title = element_blank())
 
-## POPs_sd_proteomic_figure_forest ----
-POPs_sd_proteomic_figure_forest <- 
-  main_results |>
-  filter(!exposure %in% c("PCB-4")) |>
-  filter(analysis == "main" & model == "adjusted") |>
-  filter(outcome %in% outcome[is_q_significant == "FDR-corrected p-value < 0.05"]) |>
-  mutate(exposure = fct_relevel(exposure, "PCB-DL", "PCB-NDL", "Σchlordane", "HCB", "ΣDDT", "β-HCH", "ΣPBDE")) |>
-  mutate(across(c(estimate_raw, conf.low, conf.high), as.numeric)) |>
-  ggplot(aes(x = estimate_raw, y = outcome, color = is_q_significant)) +
-  geom_vline(xintercept = 0, linetype = "dashed", color = "gray50", alpha = 0.7) +
-  geom_pointrange(aes(xmin = conf.low, xmax = conf.high), size = 0.4) +
-  facet_wrap(~ exposure, ncol = 4) +
-  scale_color_manual(values = c(
-    "FDR-corrected p-value < 0.05" = "firebrick3",
-    "FDR-corrected p-value ≥ 0.05" = "gray40")) +
-  labs(x = "Beta (95% CI)", y = "Proteins", color = NULL) +
+### POPs_sd_proteomic_figure_forest_copol_als (volcano) ----
+POPs_sd_proteomic_figure_forest_copol_als <- 
+  main_results_lm |>
+  filter(model == "adjusted" & analysis %in% c("copollutant", "copollutant_als_cases", "copollutant_als_controls")) |>
+  mutate(analysis = fct_recode(analysis,
+                               "Main analysis\n(N = 498)" = "copollutant",
+                               "Sensitivity analysis\nCases (N = 166)" = "copollutant_als_cases",    
+                               "Sensitivity analysis\nControls (N = 332)" = "copollutant_als_controls"), 
+         analysis = fct_relevel(analysis, 
+                                "Main analysis\n(N = 498)",
+                                "Sensitivity analysis\nCases (N = 166)",
+                                "Sensitivity analysis\nControls (N = 332)")) |>
+  ggplot(aes(x = estimate_raw, y = -log10(p.value_raw))) +
+  geom_point(aes(color = is_q_significant), alpha = 0.6, size = 1.5) +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "gray60", alpha = 0.5) +
+  geom_vline(xintercept = 0, linetype = "solid", color = "gray40", alpha = 0.3) +
+  geom_text_repel(aes(label = outcome), size = 2.5, max.overlaps = 20, segment.color = 'grey50') +
+  facet_grid(exposure ~ analysis, scales = "fixed", switch = "y") +
+  scale_color_manual(values = c("FDR-corrected p-value < 0.05" = "firebrick3", 
+                                "FDR-corrected p-value ≥ 0.05" = "black")) +
+  labs(x = "Beta", y = "-log10(p-value)") +
   theme_minimal(base_size = 12) +
-  theme(
-    legend.position = "bottom",
-    panel.grid.minor = element_blank(),
-    panel.border = element_rect(color = "gray80", fill = NA, size = 0.5))
+  theme(legend.position = "bottom", legend.title = element_blank(),
+        strip.text = element_text(face = "bold"),
+        strip.text.y.left = element_text(angle = 0, hjust = 1), 
+        strip.placement = "outside")
 
-## POPs_sd_proteomic_figure_forest_copol ----
-POPs_sd_proteomic_figure_forest_copol <- 
-  main_results |>
-  filter(!exposure %in% c("PCB-4")) |>
-  filter(analysis %in% c("main", "copollutant") & model == "adjusted") |>
-  filter(outcome %in% outcome[is_q_significant == "FDR-corrected p-value < 0.05"]) |>
-  mutate(exposure = fct_relevel(exposure, "PCB-DL", "PCB-NDL", "Σchlordane", "HCB", "ΣDDT", "β-HCH", "ΣPBDE"), 
-         analysis = fct_relevel(analysis, "main", "copollutant")) |>
-  mutate(across(c(estimate_raw, conf.low, conf.high), as.numeric)) |>
-  ggplot(aes(x = estimate_raw, y = outcome, color = is_q_significant)) +
-  geom_vline(xintercept = 0, linetype = "dashed", color = "gray50", alpha = 0.7) +
-  geom_pointrange(aes(xmin = conf.low, xmax = conf.high), size = 0.4) +
-  facet_wrap(exposure ~ analysis, ncol = 2, nrow = 7) +
-  scale_color_manual(values = c(
-    "FDR-corrected p-value < 0.05" = "firebrick3",
-    "FDR-corrected p-value ≥ 0.05" = "gray40")) +
-  labs(x = "Beta (95% CI)", y = "Proteins", color = NULL) +
-  theme_minimal(base_size = 12) +
-  theme(
-    legend.position = "bottom",
-    panel.grid.minor = element_blank(),
-    panel.border = element_rect(color = "gray80", fill = NA, size = 0.5))
-
-## POPs_sd_proteomic_table_sensi_sex ----
-POPs_sd_proteomic_table_sensi_sex <-                                                       # select adjusted results
-  main_results |>
-  filter(analysis %in% c("main", "sensi_sex_f", "sensi_sex_m") & 
-           model == "adjusted") |>            
-  group_by(exposure, outcome) |>                                                      # select explanatory vars significant                
-  filter(any(q.value_raw < 0.05, na.rm = TRUE)) |>                     
-  ungroup() |>
-  select(analysis, exposure, outcome_group, outcome, Beta, "95% CI", "p-value", "FDR-corrected p-value") |>
-  pivot_wider(names_from = "analysis", values_from = c("Beta", "95% CI", "p-value", "FDR-corrected p-value")) |>
-  select(exposure, outcome_group, outcome, contains("main"), contains("sensi_sex_m"), contains("sensi_sex_f")) |>
-  rename("Beta" = "Beta_main", "95% CI" = "95% CI_main", "p-value" = "p-value_main", "FDR-corrected p-value" = "FDR-corrected p-value_main", 
-         " Beta " = "Beta_sensi_sex_m", " 95% CI " = "95% CI_sensi_sex_m", " p-value " = "p-value_sensi_sex_m", " FDR-corrected p-value " = "FDR-corrected p-value_sensi_sex_m", 
-         "Beta " = "Beta_sensi_sex_f", "95% CI " = "95% CI_sensi_sex_f", "p-value " = "p-value_sensi_sex_f", "FDR-corrected p-value " = "FDR-corrected p-value_sensi_sex_f") |>
-  flextable() |>
-  add_footer_lines(
-    "1All models are adjusted for birth year and sex. Adjusted models further account for smoking and body mass index. 
-    2Estimated increase of plasma protein level (NPX) associated with a one standard deviation increase in pre-disease log-transformed POP.
-    3CI: Confidence interval.") |>
-  add_header(
-    "exposure" = "Pre-disease exposures", 
-    "outcome_group" = "Protein groups", 
-    "outcome" = "Proteins", 
-    "Beta" = "Main analysis (N = 498)", "95% CI" = "Main analysis (N = 498)", "p-value" = "Main analysis (N = 498)", "FDR-corrected p-value" = "Main analysis (N = 498)",
-    " Beta " = "Sensitivity analysis\nMales (N = 303)", " 95% CI " = "Sensitivity analysis\nMales (N = 303)", " p-value " = "Sensitivity analysis\nMales (N = 303)", " FDR-corrected p-value " = "Sensitivity analysis\nMales (N = 303)", 
-    "Beta " = "Sensitivity analysis\nFemales (N = 195)", "95% CI " = "Sensitivity analysis\nFemales (N = 195)", "p-value " = "Sensitivity analysis\nFemales (N = 195)", "FDR-corrected p-value " = "Sensitivity analysis\nFemales (N = 195)") |>
-  theme_vanilla() |>
-  merge_h(part = "header") |>
-  align(align = "center", part = "all") |>
-  merge_v(j = 1:3) |>
-  bold(j = 1:3, part = "body") |>
-  align(j = 1:3, align = "left", part = "all") |> 
-  merge_at(j = "outcome", part = "header") |>
-  merge_at(j = "exposure", part = "header") |>
-  merge_at(j = "outcome_group", part = "header") |>
-  bold(i = ~ as.numeric(gsub("<", "", `FDR-corrected p-value`)) < 0.05, j = "FDR-corrected p-value", part = "body") |>
-  bold(i = ~ as.numeric(gsub("<", "", `FDR-corrected p-value `)) < 0.05, j = "FDR-corrected p-value ", part = "body") |>
-  bold(i = ~ as.numeric(gsub("<", "", ` FDR-corrected p-value `)) < 0.05, j = " FDR-corrected p-value ", part = "body") |>
-  flextable::font(fontname = "Calibri", part = "all") |> 
-  fontsize(size = 10, part = "all") |>
-  padding(padding.top = 0, padding.bottom = 0, part = "all")
-
-## POPs_sd_proteomic_figure_sensi_sex ----
+### POPs_sd_proteomic_figure_sensi_sex (volcano) ----
 POPs_sd_proteomic_figure_sensi_sex <- 
-  main_results |>
-  filter(model == "adjusted" & 
-           analysis %in% c("main",  "sensi_sex_m", "sensi_sex_f")) |>
+  main_results_lm |>
+  filter(model == "adjusted" & analysis %in% c("main", "sensi_sex_m", "sensi_sex_f")) |>
   mutate(analysis = fct_recode(analysis,
                                "Main analysis\n(N = 498)" = "main",
                                "Sensitivity analysis\nMales (N = 303)" = "sensi_sex_m", 
                                "Sensitivity analysis\nFemales (N = 195)" = "sensi_sex_f"), 
          analysis = fct_relevel(analysis, 
-                                 "Main analysis\n(N = 498)",
-                                 "Sensitivity analysis\nMales (N = 303)",
-                                 "Sensitivity analysis\nFemales (N = 195)")) |>
-  
+                                "Main analysis\n(N = 498)",
+                                "Sensitivity analysis\nMales (N = 303)",
+                                "Sensitivity analysis\nFemales (N = 195)")) |>
   ggplot(aes(x = estimate_raw, y = -log10(p.value_raw))) +
   geom_point(aes(color = is_q_significant), alpha = 0.6, size = 1.5) +
   geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "gray60", alpha = 0.5) +
   geom_vline(xintercept = 0, linetype = "solid", color = "gray40", alpha = 0.3) +
-  geom_text_repel(
-    aes(label = outcome),
-    size = 2.5,
-    max.overlaps = 20,
-    segment.color = 'grey50') +
+  geom_text_repel(aes(label = outcome), size = 2.5, max.overlaps = 20, segment.color = 'grey50') +
   facet_grid(exposure ~ analysis, scales = "fixed", switch = "y") +
   scale_color_manual(values = c("FDR-corrected p-value < 0.05" = "firebrick3", 
                                 "FDR-corrected p-value ≥ 0.05" = "black")) +
   labs(x = "Beta", y = "-log10(p-value)") +
   theme_minimal(base_size = 12) +
-  theme(
-    legend.position = "bottom", 
-    legend.title = element_blank(),
-    strip.text = element_text(face = "bold"), 
-    strip.text.y.left = element_text(angle = 0, hjust = 1), # angle = 0 rend le texte horizontal
-    strip.placement = "outside")
+  theme(legend.position = "bottom", legend.title = element_blank(),
+        strip.text = element_text(face = "bold"), 
+        strip.text.y.left = element_text(angle = 0, hjust = 1),
+        strip.placement = "outside")
 
-## POPs_sd_proteomic_table_sensi_als ----
-POPs_sd_proteomic_table_sensi_als <-                                                       # select adjusted results
-  main_results |>
-  filter(analysis %in% c("main", "sensi_als_cases", "sensi_als_controls") & 
-           model == "adjusted") |>            
-  group_by(exposure, outcome) |>                                                      # select explanatory vars significant                
-  filter(any(q.value_raw < 0.05, na.rm = TRUE)) |>                     
-  ungroup() |>
-  select(analysis, exposure, outcome_group, outcome, Beta, "95% CI", "p-value", "FDR-corrected p-value") |>
-  pivot_wider(names_from = "analysis", values_from = c("Beta", "95% CI", "p-value", "FDR-corrected p-value")) |>
-  select(exposure, outcome_group, outcome, contains("main"), contains("sensi_als_cases"), contains("sensi_als_controls")) |>
-  rename("Beta" = "Beta_main", "95% CI" = "95% CI_main", "p-value" = "p-value_main", "FDR-corrected p-value" = "FDR-corrected p-value_main", 
-         "Beta " = "Beta_sensi_als_cases", "95% CI " = "95% CI_sensi_als_cases", "p-value " = "p-value_sensi_als_cases", "FDR-corrected p-value " = "FDR-corrected p-value_sensi_als_cases", 
-         " Beta " = "Beta_sensi_als_controls", " 95% CI " = "95% CI_sensi_als_controls", " p-value " = "p-value_sensi_als_controls", " FDR-corrected p-value " = "FDR-corrected p-value_sensi_als_controls") |>
-  flextable() |>
-  add_footer_lines(
-    "1All models are adjusted for birth year and sex. Adjusted models further account for smoking and body mass index. 
-    2Estimated increase of plasma protein level (NPX) associated with a one standard deviation increase in pre-disease log-transformed POP.
-    3CI: Confidence interval.") |>
-  add_header(
-    "exposure" = "Pre-disease exposures", 
-    "outcome_group" = "Protein groups", 
-    "outcome" = "Proteins", 
-    "Beta" = "Main analysis\n(N = 498)", "95% CI" = "Main analysis\n(N = 498)", "p-value" = "Main analysis\n(N = 498)", "FDR-corrected p-value" = "Main analysis\n(N = 498)", 
-    "Beta " = "Sensitivity analysis\nCases (N = 166)", "95% CI " = "Sensitivity analysis\nCases (N = 166)", "p-value " = "Sensitivity analysis\nCases (N = 166)", "FDR-corrected p-value " = "Sensitivity analysis\nCases (N = 166)",
-    " Beta " = "Sensitivity analysis\nControls (N = 332)", " 95% CI " = "Sensitivity analysis\nControls (N = 332)", " p-value " = "Sensitivity analysis\nControls (N = 332)", " FDR-corrected p-value " = "Sensitivity analysis\nControls (N = 332)") |>
-  theme_vanilla() |>
-  merge_h(part = "header") |>
-  align(align = "center", part = "all") |>
-  merge_v(j = 1:3) |>
-  bold(j = 1:3, part = "body") |>
-  align(j = 1:3, align = "left", part = "all") |> 
-  merge_at(j = "outcome", part = "header") |>
-  merge_at(j = "exposure", part = "header") |>
-  merge_at(j = "outcome_group", part = "header") |>
-  bold(i = ~ as.numeric(gsub("<", "", `FDR-corrected p-value`)) < 0.05, j = "FDR-corrected p-value", part = "body") |>
-  bold(i = ~ as.numeric(gsub("<", "", `FDR-corrected p-value `)) < 0.05, j = "FDR-corrected p-value ", part = "body") |>
-  bold(i = ~ as.numeric(gsub("<", "", ` FDR-corrected p-value `)) < 0.05, j = " FDR-corrected p-value ", part = "body") |>
-  flextable::font(fontname = "Calibri", part = "all") |> 
-  fontsize(size = 10, part = "all") |>
-  padding(padding.top = 0, padding.bottom = 0, part = "all")
-
-## POPs_sd_proteomic_figure_sensi_als ----
+### POPs_sd_proteomic_figure_sensi_als (volcano) ----
 POPs_sd_proteomic_figure_sensi_als <- 
-  main_results |>
-  filter(model == "adjusted" & 
-           analysis %in% c("main", "sensi_als_cases", "sensi_als_controls")) |>
-  mutate(
-    analysis = fct_recode(analysis,
-                          "Main analysis\n(N = 498)" = "main",
-                          "Sensitivity analysis\nCases (N = 166)" = "sensi_als_cases",    
-                          "Sensitivity analysis\nControls (N = 332)" = "sensi_als_controls"), 
-    analysis = fct_relevel(analysis, 
-                           "Main analysis\n(N = 498)",
-                           "Sensitivity analysis\nCases (N = 166)",
-                           "Sensitivity analysis\nControls (N = 332)")) |>
+  main_results_lm |>
+  filter(model == "adjusted" & analysis %in% c("main", "sensi_als_cases", "sensi_als_controls")) |>
+  mutate(analysis = fct_recode(analysis,
+                               "Main analysis\n(N = 498)" = "main",
+                               "Sensitivity analysis\nCases (N = 166)" = "sensi_als_cases",    
+                               "Sensitivity analysis\nControls (N = 332)" = "sensi_als_controls"), 
+         analysis = fct_relevel(analysis, 
+                                "Main analysis\n(N = 498)",
+                                "Sensitivity analysis\nCases (N = 166)",
+                                "Sensitivity analysis\nControls (N = 332)")) |>
   ggplot(aes(x = estimate_raw, y = -log10(p.value_raw))) +
   geom_point(aes(color = is_q_significant), alpha = 0.6, size = 1.5) +
   geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "gray60", alpha = 0.5) +
   geom_vline(xintercept = 0, linetype = "solid", color = "gray40", alpha = 0.3) +
-  geom_text_repel(
-    aes(label = outcome),
-    size = 2.5,
-    max.overlaps = 20,
-    segment.color = 'grey50') +
+  geom_text_repel(aes(label = outcome), size = 2.5, max.overlaps = 20, segment.color = 'grey50') +
   facet_grid(exposure ~ analysis, scales = "fixed", switch = "y") +
   scale_color_manual(values = c("FDR-corrected p-value < 0.05" = "firebrick3", 
                                 "FDR-corrected p-value ≥ 0.05" = "black")) +
   labs(x = "Beta", y = "-log10(p-value)") +
   theme_minimal(base_size = 12) +
-  theme(
-    legend.position = "bottom", 
-    legend.title = element_blank(),
-    strip.text = element_text(face = "bold"),
-    strip.text.y.left = element_text(angle = 0, hjust = 1), 
-    strip.placement = "outside")
+  theme(legend.position = "bottom", legend.title = element_blank(),
+        strip.text = element_text(face = "bold"),
+        strip.text.y.left = element_text(angle = 0, hjust = 1), 
+        strip.placement = "outside")
 
-# Assemblage ----
+
+## 1E. FIGURES GAM (p < 0.05, avec EDF et p) ----
+gam_pairs <- main_results_gam |>
+  filter(analysis == "main" & model == "adjusted") |>
+  filter(p.value_raw < 0.05)
+
+gam_curves <- gam_pairs |>
+  mutate(curve = map2(exposure_raw, outcome_raw, function(expo, out) {
+    formule <- as.formula(paste0(out, " ~ s(", expo, ") + ", cov_adj))
+    modele <- mgcv::gam(formule, data = bdd_danish, method = "REML")
+    pred <- predict(modele, type = "terms", terms = paste0("s(", expo, ")"), se.fit = TRUE)
+    tibble(x = modele$model[[expo]],
+           fit = as.numeric(pred$fit[, 1]),
+           se = as.numeric(pred$se.fit[, 1]))})) |>
+  unnest(curve) |>
+  mutate(panel = paste0(outcome, "\nEDF = ", EDF, ", ", 
+                        ifelse(p.value_raw < 0.001, "p < 0.001", paste0("p = ", sprintf("%.3f", p.value_raw)))))
+
+POPs_gam_figures <- gam_curves |>
+  split(droplevels(gam_curves$exposure)) |>                                     # une figure par exposition
+  map(function(d) {
+    ggplot(d, aes(x = x, y = fit)) +
+      geom_ribbon(aes(ymin = fit - 1.96 * se, ymax = fit + 1.96 * se), alpha = 0.2) +
+      geom_line(linewidth = 0.8) +
+      geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
+      geom_rug(sides = "b", alpha = 0.3) +
+      facet_wrap(~ panel, scales = "free", ncol = 4) +
+      labs(x = paste0(unique(as.character(d$exposure)), " (untransformed concentration)"), 
+           y = "Partial effect on protein level (NPX)") +
+      theme_minimal(base_size = 11) +
+      theme(panel.grid.minor = element_blank(),
+            panel.border = element_rect(color = "gray80", fill = NA, linewidth = 0.5),
+            strip.text = element_text(face = "bold", size = 9))})
+
+# Exemple : POPs_gam_figures[["HCB"]]
+
+
+## ASSEMBLAGE ET EXPORT ----
 results_POPs_proteomic <- list(
-  main = list(main_results = main_results, 
+  main = list(main_results_gam = main_results_gam,                              # GAM
+              main_results_lm = main_results_lm,                                # lm
               POPs_sd_proteomic_table = POPs_sd_proteomic_table, 
-              POPs_sd_proteomic_figure = POPs_sd_proteomic_figure, 
-              POPs_sd_NfL_table = POPs_sd_NfL_table, 
-              POPs_sd_proteomic_figure_forest = POPs_sd_proteomic_figure_forest), 
-  sensi_sex = list(POPs_sd_proteomic_table_sensi_sex = POPs_sd_proteomic_table_sensi_sex, 
+              POPs_sd_proteomic_figure = POPs_sd_proteomic_figure,
+              POPs_sd_proteomic_figure_forest = POPs_sd_proteomic_figure_forest,
+              POPs_gam_figures = POPs_gam_figures), 
+  sensi_sex = list(POPs_sd_proteomic_table_sensi_sex = POPs_sd_proteomic_table_sensi_sex,
                    POPs_sd_proteomic_figure_sensi_sex = POPs_sd_proteomic_figure_sensi_sex),
-  sensi_als = list(POPs_sd_proteomic_table_sensi_als = POPs_sd_proteomic_table_sensi_als, 
+  sensi_als = list(POPs_sd_proteomic_table_sensi_als = POPs_sd_proteomic_table_sensi_als,
                    POPs_sd_proteomic_figure_sensi_als = POPs_sd_proteomic_figure_sensi_als), 
+  sensi_outliers = list(POPs_sd_proteomic_table_sensi_outliers = POPs_sd_proteomic_table_sensi_outliers),
   copol = list(POPs_sd_proteomic_table_copol = POPs_sd_proteomic_table_copol, 
-               POPs_sd_proteomic_figure_copol = POPs_sd_proteomic_figure_copol, 
-               POPs_sd_proteomic_figure_forest_copol = POPs_sd_proteomic_figure_forest_copol))
+               POPs_sd_proteomic_figure_copol = POPs_sd_proteomic_figure_copol,
+               POPs_sd_proteomic_figure_forest_copol = POPs_sd_proteomic_figure_forest_copol, 
+               POPs_sd_proteomic_figure_forest_copol_als = POPs_sd_proteomic_figure_forest_copol_als))
 
-# Export ----
 saveRDS(results_POPs_proteomic, file = "~/Documents/POP_ALS_2025_02_03/2_output/2.8_results_POPs_proteomic.rds")
 
-rm(main_results, 
-   POPs_sd_proteomic_table, 
-   POPs_sd_proteomic_figure, 
-   POPs_sd_proteomic_figure_forest, 
-   POPs_sd_NfL_table, 
-   POPs_sd_proteomic_table_sensi_sex, 
-   POPs_sd_proteomic_figure_sensi_sex, 
-   POPs_sd_proteomic_table_sensi_als, 
-   POPs_sd_proteomic_figure_sensi_als, 
-   POPs_sd_proteomic_table_copol, 
-   POPs_sd_proteomic_figure_copol, 
-   POPs_sd_proteomic_figure_forest_copol)
 
+# PARTIE 2 : MEDIATION HCB -> PROTEINES -> ALS ----
+# Notation : A = exposition (HCB) ; M = médiateur (protéine) ; Y = outcome (ALS, cas/témoin)
+#   A -> M   : effet de l'HCB sur la protéine (lm chez les témoins)
+#   M -> Y  : effet de la protéine sur l'ALS, ajusté sur l'HCB (glm logistique, échantillon complet)
 
-# Mediation selective - counterfactual framework, matched case-control design ----
-# Mediator model (M ~ A + C): controls only
-# Outcome model: conditional logistic regression, strata = matched set
-# CI: percentile bootstrap resampling matched sets
-
-
-
-# POPs - ALS ----
-#HCB
-#Σchlordane
-
-# Proteins - ALS ----
-proteins_ALS <- results_proteomic_ALS_occurrence$main$main_results |> 
-  filter(term == "Continuous" &
-           model == "adjusted" &
-           analysis == "main" &
-           p_value_raw <0.051) |>
-  select(explanatory) |>
-  pull()
-View()
-
-# POPs - proteins ----
-PCB_4_proteins <- results_POPs_proteomic$main$main_results |> 
-  filter(analysis == "main" &
-           model == "adjusted" &
-           exposure == "PCB-4" &
-           p.value_raw <0.051) |> 
-  select(outcome) |>
-  pull()
-
-PCB_NDL_proteins <- results_POPs_proteomic$main$main_results |> 
-  filter(analysis == "main" &
-           model == "adjusted" &
-           exposure == "PCB-NDL" &
-           p.value_raw <0.051) |> 
-  select(outcome) |>
-  pull()
-
-PCB_DL_proteins <- results_POPs_proteomic$main$main_results |> 
-  filter(analysis == "main" &
-           model == "adjusted" &
-           exposure == "PCB-DL" &
-           p.value_raw <0.051) |> 
-  select(outcome) |>
-  pull()
-
-OCP_HCB_proteins <- results_POPs_proteomic$main$main_results |> 
-  filter(analysis == "main" &
-           model == "adjusted" &
-           exposure == "HCB" &
-           p.value_raw <0.051) |> 
-  select(outcome) |>
-  pull()
-
-ΣDDT_proteins <- results_POPs_proteomic$main$main_results |> 
-  filter(analysis == "main" &
-           model == "adjusted" &
-           exposure == "ΣDDT" &
-           p.value_raw <0.051) |> 
-  select(outcome) |>
-  pull()
-
-OCP_β_HCH_proteins <- results_POPs_proteomic$main$main_results |> 
-  filter(analysis == "main" &
-           model == "adjusted" &
-           exposure == "β-HCH" &
-           p.value_raw <0.051) |> 
-  select(outcome) |>
-  pull()
-
-Σchlordane_proteins <- results_POPs_proteomic$main$main_results |> 
-  filter(analysis == "main" &
-           model == "adjusted" &
-           exposure == "Σchlordane" &
-           p.value_raw <0.051) |> 
-  select(outcome) |>
-  pull()
-
-ΣPBDE_proteins <- results_POPs_proteomic$main$main_results |> 
-  filter(analysis == "main" &
-           model == "adjusted" &
-           exposure == "ΣPBDE" &
-           p.value_raw <0.051) |> 
-  select(outcome) |>
-  pull()
-
-intersect(proteins_ALS, OCP_HCB_proteins)
-intersect(proteins_ALS, Σchlordane_proteins)
-
-
-bdd_danish |>
-  select(als, all_of(POPs_group)) |>
-  pivot_longer(cols = -als, names_to = "POPs", values_to = "values") |>
-  mutate(POPs = factor(POPs, levels = POPs_group_labels), 
-         POPs = fct_recode(POPs, !!!POPs_group_labels), 
-         POPs = fct_rev(POPs),
-         als = as.character(als), 
-         als = fct_recode(als, "Cases" = "1", 
-                          "Controls" = "0")) |>
-  arrange(POPs, als) |>
-  ggplot() +
-  aes(x = POPs, y = values, fill = als) +
-  geom_boxplot() +
-  scale_fill_manual(
-    breaks = c("Cases", "Controls"),
-    values = c(Cases = "darkgrey", Controls = "white")) +
-  scale_y_continuous(trans = "log", 
-                     labels = number_format(accuracy = 1)) +
-  labs(x = "POPs", y = "Pre-disease plasma concentrations (pg/ml)", fill = "ALS") +
-  coord_flip() +
-  theme_lucid()
-
-
-library(survival)
-
-## 1. Pairs to test ----
-selected_pairs <- bind_rows(
-  tibble(exposure = "OCP_HCB_sd",
-         protein  = intersect(proteins_ALS, OCP_HCB_proteins)),
-  tibble(exposure = "Σchlordane_sd",
-         protein  = intersect(proteins_ALS, Σchlordane_proteins))) |>
-  mutate(outcome = map_chr(protein, \(p) str_subset(proteomic, paste0("_", p, "$"))))
-
-## 2. Functions ----
-med_names <- c("a", "b", "NDE", "NIE", "TE", "prop_med")
-
-# One data frame per pair, with standardized column names
-prepare_pair <- function(exposure, outcome) {
-  bdd_danish |>
-    transmute(set = match, als,
-              A = .data[[exposure]], M = .data[[outcome]],
-              birth_year, sex, smoking_2cat_i, bmi)
-}
-
-# Point estimates (log-OR scale for NDE, NIE, TE; delta = +1 SD of log-POP)
-mediation_estimates <- function(d) {
-  m_fit <- lm(M ~ A + birth_year + sex + smoking_2cat_i + bmi,
-              data = d[d$als == 0, ])                                           # controls only
-  y_fit <- clogit(als ~ A + M + smoking_2cat_i + bmi + strata(set), data = d)   # matching absorbed by strata
-  a   <- unname(coef(m_fit)["A"])
-  th1 <- unname(coef(y_fit)["A"])
-  th2 <- unname(coef(y_fit)["M"])
-  c(a = a, b = th2, NDE = th1, NIE = a * th2,
-    TE = th1 + a * th2, prop_med = (a * th2) / (th1 + a * th2))
-}
-
-# Bootstrap by matched set (both models refitted at each draw)
-bootstrap_mediation <- function(d, B) {
-  rows_by_set <- split(seq_len(nrow(d)), d$set)
-  boot <- map(seq_len(B), \(b) {
-    idx <- rows_by_set[sample(length(rows_by_set), replace = TRUE)]
-    d_b <- d[unlist(idx, use.names = FALSE), ]
-    d_b$set <- rep(seq_along(idx), lengths(idx))                                # new set ids (duplicates allowed)
-    tryCatch(mediation_estimates(d_b),
-             error = \(e) rep(NA_real_, length(med_names)))
-  })
-  boot <- do.call(rbind, boot)
-  colnames(boot) <- med_names
-  boot
-}
-
-summarise_pair <- function(exposure, outcome, B) {
-  d    <- prepare_pair(exposure, outcome)
-  est  <- mediation_estimates(d)
-  boot <- bootstrap_mediation(d, B)
-  ci   <- apply(boot, 2, quantile, probs = c(0.025, 0.975), na.rm = TRUE)
-  tibble(quantity  = med_names,
-         estimate  = unname(est),
-         conf.low  = ci[1, ],
-         conf.high = ci[2, ],
-         n_boot_ok = sum(complete.cases(boot)))
-}
-
-## 3. Sanity check on one pair (B small) ----
-d_test <- prepare_pair("OCP_HCB_sd", "proteomic_metabolism_ARG1")
-mediation_estimates(d_test)
-
-# TE via the difference method should be close to TE = th1 + a*th2
-clogit(als ~ A + smoking_2cat_i + bmi + strata(set), data = d_test) |> coef()
-
-summarise_pair("OCP_HCB_sd", "proteomic_metabolism_ARG1", B = 200)
-rm(d_test)
-
-## 4. Full run ----
+## Paramètres ----
+mediation_scales <- c(main = "_sd",                                             # HCB log-transformé standardisé (cohérent avec la partie 1) : dépistage, choix des médiateurs, bootstrap
+                      sensi_raw = "_z")                                         # sensibilité : HCB brut standardisé (échelle de l'association A -> Y publiée)
+n_boot <- 1000                                                                  # nombre de tirages bootstrap
+p_max_boot <- 0.10                                                              # seuil p_max pour choisir les protéines bootstrappées (à fixer AVANT de regarder)
 set.seed(1996)
-mediation_results <- selected_pairs |>
-  mutate(res = map2(exposure, outcome, \(e, o) summarise_pair(e, o, B = 2000))) |>
+
+stopifnot(all(paste0(setdiff(POPs_group, "PCB_4"), "_z") %in% names(bdd_danish)),
+          all(paste0(setdiff(POPs_group, "PCB_4"), "_sd") %in% names(bdd_danish)))
+
+## Fonction : A -> M (lm chez les témoins) et M -> Y | A (glm logistique, échantillon complet) ----
+fit_mediation <- function(data, prot, suffix) {
+  hcb_term <- paste0("OCP_HCB", suffix)
+  pops <- paste0(setdiff(POPs_group, "PCB_4"), suffix, collapse = " + ")        # copolluants, même échelle que HCB
+  
+  f_am  <- as.formula(paste0(prot, " ~ ", pops, " + ", cov_adj_noals))
+  f_my <- as.formula(paste0("als ~ ", prot, " + ", pops, " + ", cov_adj_noals))
+  
+  m_am  <- lm(f_am, data = data[data$als == 0, ])                               # témoins uniquement
+  m_my <- glm(f_my, family = binomial, data = data)                           # échantillon complet
+  
+  s_am  <- coef(summary(m_am))
+  s_my <- coef(summary(m_my))
+  
+  tibble(beta_AM  = s_am[hcb_term, "Estimate"],                                 # NPX par SD de HCB
+         se_AM    = s_am[hcb_term, "Std. Error"],
+         p_AM     = s_am[hcb_term, "Pr(>|t|)"],
+         beta_MY  = s_my[prot, "Estimate"],                                    # log-OR par NPX
+         se_MY    = s_my[prot, "Std. Error"],
+         p_MY     = s_my[prot, "Pr(>|z|)"],
+         direct   = s_my[hcb_term, "Estimate"],                                 # effet direct (log-OR par SD de HCB)
+         indirect = s_am[hcb_term, "Estimate"] * s_my[prot, "Estimate"])       # effet indirect (log-OR par SD de HCB)
+}
+fit_mediation_safe <- possibly(fit_mediation, otherwise = NULL)                 # un tirage qui échoue est ignoré
+
+## Dépistage sur les 276 protéines, pour les 2 échelles ----
+mediation_grid <- expand_grid(scale = names(mediation_scales),
+                              outcome = proteomic)                              
+
+mediation_results <- mediation_grid |>
+  mutate(res = map2(scale, outcome, function(sc, out) {
+    fit_mediation(bdd_danish, out, mediation_scales[[sc]])})) |>
   unnest(res)
-rm(selected_pairs)
 
-## 5. Formatting ----
-mediation_results <- mediation_results |>
-  mutate(
-    exposure = str_replace_all(exposure, c("OCP_HCB_sd" = "HCB", "Σchlordane_sd" = "Σchlordane")),
-    across(c(estimate, conf.low, conf.high),
-           \(x) if_else(quantity %in% c("NDE", "NIE", "TE"), exp(x), x),
-           .names = "{.col}_display"),
-    scale = case_when(quantity == "a" ~ "beta (NPX per +1 SD log-POP)",
-                      quantity == "b" ~ "log-OR per +1 NPX",
-                      quantity == "prop_med" ~ "proportion",
-                      TRUE ~ "OR per +1 SD log-POP"))
+mediation_AM  <- mediation_results |> select(scale, outcome, beta_AM, se_AM, p_AM)
+mediation_MY <- mediation_results |> select(scale, outcome, beta_MY, se_MY, p_MY, direct)
 
-mediation_summary <- mediation_results |>
-  filter(quantity %in% c("a", "b", "NDE", "NIE", "TE", "prop_med")) |>
-  transmute(exposure, protein,
-            quantity,
-            res = sprintf("%.2f (%.2f, %.2f)", estimate_display, conf.low_display, conf.high_display)) |>
-  pivot_wider(names_from = quantity, values_from = res) |>
-  select(exposure, protein, a, b, NDE, NIE, TE, prop_med)
+## Croisement A -> M et M -> Y : p_max (signification conjointe) + FDR, par échelle ----
+mediation_selection <- mediation_AM |>
+  left_join(mediation_MY, by = c("scale", "outcome")) |>
+  mutate(p_max = pmax(p_AM, p_MY)) |>
+  group_by(scale) |>
+  mutate(q_max = p.adjust(p_max, method = "fdr")) |>                            # FDR sur les 276 protéines, séparément par échelle
+  ungroup() |>
+  mutate(indirect = beta_AM * beta_MY,                                          # log-OR par SD de HCB
+         OR_indirect = exp(indirect),
+         sign_concordant = sign(beta_AM) == sign(beta_MY),
+         outcome_group = case_when(str_detect(outcome, 'proteomic_immun_res') ~ "Immune response",
+                                   str_detect(outcome, 'proteomic_metabolism') ~ "Metabolism",
+                                   str_detect(outcome, 'proteomic_neuro_explo') ~ "Neuro-exploratory"),
+         outcome_label = str_replace(outcome, "proteomic_metabolism_|proteomic_neuro_explo_|proteomic_immun_res_", ""),
+         is_selected_fdr = q_max < 0.05,
+         is_selected_boot = p_max < p_max_boot) |>
+  arrange(scale, p_max)
 
-mediation_summary |> View()
+# Visualisation rapide ----
+mediation_selection |> filter(scale == "main") |> select(outcome_label, beta_AM, p_AM, beta_MY, p_MY, p_max, q_max) |> head(20) |> View()
+mediation_selection |> filter(scale == "main", is_selected_boot) |> View()
+
+## Protéines retenues pour le bootstrap (choisies sur l'analyse principale, HCB log-SD) ----
+proteins_boot <- mediation_selection |>
+  filter(scale == "main", is_selected_boot) |>
+  pull(outcome)
+length(proteins_boot)                                                           # vérifie qu'il y a des protéines (ou augmenter p_max_boot ou arrêter ici) 
+
+## Tirages bootstrap par set : on rééchantillonne les sets (cas + 2 témoins) avec remise ----
+idx_by_set <- split(seq_len(nrow(bdd_danish)), bdd_danish$match)
+boot_idx <- map(seq_len(n_boot), function(b) {
+  sets_tires <- sample(names(idx_by_set), size = length(idx_by_set), replace = TRUE)
+  unlist(idx_by_set[sets_tires], use.names = FALSE)})                           # les mêmes tirages servent à toutes les protéines et aux 2 échelles
+
+## Bootstrap : ré-estimation de A -> M et M -> Y à chaque tirage ----
+mediation_boot_raw <- expand_grid(scale = names(mediation_scales),
+                                  outcome = proteins_boot) |>
+  mutate(boot = map2(scale, outcome, function(sc, out) {
+    map(boot_idx, function(idx) {
+      fit_mediation_safe(bdd_danish[idx, ], out, mediation_scales[[sc]])}) |>
+      bind_rows(.id = "b")}))
+
+## Verification ----
+mediation_boot_raw |>                                                           # pas d’instabilité. Les avertissements viennent de quelques tirages à probabilités proches de 0 ou 1, sans conséquence sur les estimations.
+  mutate(diag = map(boot, function(d) {
+    tibble(n_valid = nrow(d),
+           max_abs_beta_MY = max(abs(d$beta_MY)),
+           max_se_MY = max(d$se_MY),
+           q99_abs_beta_MY = quantile(abs(d$beta_MY), 0.99))})) |>
+  select(scale, outcome, diag) |>
+  unnest(diag) |>
+  arrange(desc(max_se_MY))
+
+## Résumé : estimation ponctuelle + IC percentile 95 % ----
+mediation_boot_summary <- mediation_boot_raw |>
+  mutate(boot_summary = map(boot, function(d) {
+    tibble(n_boot_valid = nrow(d),
+           indirect_low  = quantile(d$indirect, 0.025, na.rm = TRUE),
+           indirect_high = quantile(d$indirect, 0.975, na.rm = TRUE),
+           direct_low    = quantile(d$direct, 0.025, na.rm = TRUE),
+           direct_high   = quantile(d$direct, 0.975, na.rm = TRUE))})) |>
+  select(-boot) |>
+  unnest(boot_summary) |>
+  left_join(mediation_selection |>
+              select(scale, outcome, outcome_group, outcome_label,
+                     beta_AM, p_AM, beta_MY, p_MY, direct, indirect, p_max, q_max),
+            by = c("scale", "outcome")) |>
+  mutate(OR_indirect = exp(indirect),
+         OR_indirect_low = exp(indirect_low),
+         OR_indirect_high = exp(indirect_high),
+         ci_indirect_excludes_null = indirect_low > 0 | indirect_high < 0,
+         ci_direct_excludes_null = direct_low > 0 | direct_high < 0) |>
+  select(scale, outcome_group, outcome_label,
+         beta_AM, p_AM, beta_MY, p_MY, p_max, q_max,
+         indirect, indirect_low, indirect_high, OR_indirect, OR_indirect_low, OR_indirect_high, ci_indirect_excludes_null,
+         direct, direct_low, direct_high, ci_direct_excludes_null,
+         n_boot_valid) |>
+  arrange(scale, p_max)
+
+# Comparaison main (log-SD) vs sensibilité (brut) pour les protéines bootstrappées ----
+mediation_boot_summary |> select(scale, outcome_label, indirect, indirect_low, indirect_high, ci_indirect_excludes_null) |> View()
 
 
+## Effet total HCB -> ALS : même ajustement que M -> Y (copolluants + covariables), sans la protéine ----
+# Contrôle de cohérence : effet total ≈ effet direct + effet indirect (log-OR par SD de HCB)
+mediation_total <- map2(names(mediation_scales), mediation_scales, function(sc, suffix) {
+  pops <- paste0(setdiff(POPs_group, "PCB_4"), suffix, collapse = " + ")
+  glm(as.formula(paste0("als ~ ", pops, " + ", cov_adj_noals)), family = binomial, data = bdd_danish) |>
+    tidy(conf.int = TRUE) |>
+    filter(term == paste0("OCP_HCB", suffix)) |>
+    mutate(scale = sc)}) |>
+  bind_rows() |>
+  select(scale, estimate, conf.low, conf.high, p.value)
 
 
-## test en copullutant  ----
-library(mgcv)
+## Export ----
+results_mediation <- list(mediation_selection = mediation_selection,
+                          mediation_boot_summary = mediation_boot_summary, 
+                          mediation_total = mediation_total)
+saveRDS(results_mediation, file = "~/Documents/POP_ALS_2025_02_03/2_output/2.9_results_mediation.rds")
 
-other_pops <- setdiff(POPs_group_sd, "PCB_4_sd")   # même jeu que dans vos copolluants
-cov_adj    <- "smoking_2cat_i + bmi"
+# PARTIE 3 : TABLEAUX ET FIGURES POUR L'ARTICLE ----
+stopifnot(lm_suffix == "_sd")                            
 
-# a) clogit copolluants, échelle log-SD (celle de la médiation)
-f_clogit <- as.formula(paste("als ~", paste(other_pops, collapse = " + "),
-                             "+ fS_Kol + marital_status_2cat_i + education_i +", cov_adj, "+ strata(match)"))
-clogit(f_clogit, data = bdd_danish) |>
-  broom::tidy(exponentiate = TRUE, conf.int = TRUE) |>
-  filter(term %in% other_pops)
+## Tableaux (lm ajustés, filtrés sur FDR < 0.05 dans au moins une colonne affichée) ----
+### Table 1 : unipolluant, tous les sujets + par statut ALS ----
+table_1 <- make_lm_table(
+  data = main_results_lm |> filter(analysis %in% c("main", "sensi_als_cases", "sensi_als_controls") & model == "adjusted"),
+  key = "analysis", tags = c("main", "sensi_als_cases", "sensi_als_controls"), 
+  labels = c("Main analysis\n(N = 498)", "Sensitivity analysis\nCases (N = 166)", "Sensitivity analysis\nControls (N = 332)"), 
+  fdr_only = TRUE)
 
-# b) GAM linéaire comme dans le papier, mais sur log-SD (à comparer avec l'échelle brute)
-f_gam <- as.formula(paste("als ~", paste0("s(", other_pops, ")", collapse = " + "),
-                          "+ birth_year + sex + fS_Kol + marital_status_2cat_i + education_i +", cov_adj))
-summary(mgcv::gam(f_gam, data = bdd_danish, family = binomial, method = "REML"))$s.table
+### Table 2 : copolluants, tous les sujets + par statut ALS ----
+table_2 <- make_lm_table(
+  data = main_results_lm |> filter(analysis %in% c("copollutant", "copollutant_als_cases", "copollutant_als_controls") & model == "adjusted"),
+  key = "analysis", tags = c("copollutant", "copollutant_als_cases", "copollutant_als_controls"), 
+  labels = c("Main analysis\n(N = 498)", "Sensitivity analysis\nCases (N = 166)", "Sensitivity analysis\nControls (N = 332)"), 
+  fdr_only = TRUE, 
+  note = "4Copollutant models include all POP groups simultaneously (PCB-4 excluded).")
 
-# c) même GAM terme linéaire par POP (EDF = 1 → équivalent à un glm)
-f_glm <- as.formula(paste("als ~", paste(other_pops, collapse = " + "),
-                          "+ birth_year + sex + fS_Kol + marital_status_2cat_i + education_i + ", cov_adj))
-glm(f_glm, data = bdd_danish, family = binomial) |>
-  broom::tidy(exponentiate = TRUE, conf.int = TRUE) |>
-  filter(term %in% other_pops)
+### Supplementary Table 1 : tous les sujets + par sexe ----
+supplementary_table_1 <- make_lm_table(
+  data = main_results_lm |> filter(analysis %in% c("main", "sensi_sex_m", "sensi_sex_f") & model == "adjusted"),
+  key = "analysis", tags = c("main", "sensi_sex_m", "sensi_sex_f"), 
+  labels = c("Main analysis (N = 498)", "Sensitivity analysis\nMales (N = 303)", "Sensitivity analysis\nFemales (N = 195)"), 
+  fdr_only = TRUE)
 
+### Supplementary Table 2 : tous les sujets + sans outliers ----
+supplementary_table_2 <- make_lm_table(
+  data = main_results_lm |> filter(analysis %in% c("main", "sensi_outliers") & model == "adjusted"),
+  key = "analysis", tags = c("main", "sensi_outliers"), 
+  labels = c("Main analysis\n(N = 498)", "Sensitivity analysis\nwithout outlier sets"), 
+  fdr_only = TRUE)
 
-library(car)
+## Figures (volcano plots, lm ajustés) ----
+### Figure 1 : POPs_sd_proteomic_figure_sensi_als ----
+figure_1 <- POPs_sd_proteomic_figure_sensi_als
 
-# 1. Corrélations entre POPs (échelle log-SD)
-bdd_danish |>
-  select(all_of(other_pops)) |>
-  cor() |>
-  round(2)
+### Figure 2 : copolluants, tous les sujets + par statut ALS  ----
+figure_2 <- POPs_sd_proteomic_figure_forest_copol_als 
 
-# 2. VIF du modèle copolluants
-car::vif(glm(f_glm, data = bdd_danish, family = binomial))[other_pops]
+### Supplementary Figure 2 : sensi by sex ---- 
+supplementary_figure_1 <- POPs_sd_proteomic_figure_sensi_sex
 
-# 3. HCB seul vs copolluants, en log-SD (clogit)
-clogit(als ~ OCP_HCB_sd + smoking_2cat_i + bmi + fS_Kol +
-         marital_status_2cat_i + education_i + strata(match), data = bdd_danish) |>
-  broom::tidy(exponentiate = TRUE, conf.int = TRUE) |>
-  filter(term == "OCP_HCB_sd")
+## Export ----
+### Tableaux : un seul .docx en paysage ----
+save_as_docx(
+  values = list("Table 1" = table_1, 
+                "Table 2" = table_2, 
+                "Supplementary Table 1" = supplementary_table_1, 
+                "Supplementary Table 2" = supplementary_table_2) |> 
+    map(function(ft) fit_to_width(autofit(ft), max_width = 9)),
+  path = "~/Documents/POP_ALS_2025_02_03/2_output/5.Article_POPs_proteomics_ALS_occurence/tables.docx",
+  pr_section = officer::prop_section(page_size = officer::page_size(orient = "landscape")))
 
-# 4. GAM corrigé
-mgcv::gam(f_gam, data = bdd_danish, family = binomial, method = "REML") |>
-  summary() |> pluck("s.table")
-
-
-## Tester l'echelle brute ----
-raw_pops <- str_remove(other_pops, "_sd$")     # noms des variables brutes
-
-bdd_raw <- bdd_danish |>
-  mutate(across(all_of(raw_pops), \(x) as.numeric(scale(x)), .names = "{.col}_rawsd"))
-
-# a) HCB brut, univarié, clogit
-clogit(als ~ OCP_HCB_rawsd + smoking_2cat_i + bmi + fS_Kol +
-         marital_status_2cat_i + education_i + strata(match), data = bdd_raw) |>
-  broom::tidy(exponentiate = TRUE, conf.int = TRUE) |> filter(term == "OCP_HCB_rawsd")
-
-# b) copolluants brut, clogit
-f_raw <- as.formula(paste("als ~", paste0(raw_pops, "_rawsd", collapse = " + "),
-                          "+ smoking_2cat_i + bmi + fS_Kol + marital_status_2cat_i + education_i + strata(match)"))
-clogit(f_raw, data = bdd_raw) |>
-  broom::tidy(exponentiate = TRUE, conf.int = TRUE) |> filter(str_detect(term, "_rawsd"))
-
-# c) robustesse : HCB brut en retirant les 10 valeurs les plus hautes (cas ou témoins)
-bdd_raw |>
-  filter(OCP_HCB < sort(OCP_HCB, decreasing = TRUE)[10]) |>
-  clogit(als ~ OCP_HCB_rawsd + smoking_2cat_i + bmi + fS_Kol +
-           marital_status_2cat_i + education_i + strata(match), data = _) |>
-  broom::tidy(exponentiate = TRUE, conf.int = TRUE) |> filter(term == "OCP_HCB_rawsd")
-
-# d) VIF
-car::vif(glm(f_glm, data = bdd_danish, family = binomial))
+### Figures (1 et Supp. 1 : objets déjà créés en 1D) ----
+ggsave("~/Documents/POP_ALS_2025_02_03/2_output/5.Article_POPs_proteomics_ALS_occurence/figure_1.png", 
+       figure_1, 
+       width = 14, height = 22, dpi = 300, limitsize = FALSE)
+ggsave("~/Documents/POP_ALS_2025_02_03/2_output/5.Article_POPs_proteomics_ALS_occurence/figure_2.png", 
+       figure_2, 
+       width = 14, height = 20, dpi = 300, limitsize = FALSE)
+ggsave("~/Documents/POP_ALS_2025_02_03/2_output/5.Article_POPs_proteomics_ALS_occurence/supplementary_figure_1.png", 
+       supplementary_figure_1, 
+       width = 14, height = 22, dpi = 300, limitsize = FALSE)
